@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PixMickey — Airy UI Concepts</title>
+  <style>
+    :root {
+      --ink: #1e2228;
+      --ink-soft: #6d747e;
+      --ink-faint: #a7afb9;
+      --blue: #364CE4;
+      --green: #42BD49;
+      --font-sans: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Nunito", sans-serif;
+      --font-mono: "SF Mono", "Geist Mono", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: #f2f5f9;
+      color: var(--ink);
+      min-height: 100vh;
+      padding: 36px 24px 56px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      width: 100%;
+      max-width: 1120px;
+      padding: 14px 20px;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      border-radius: 16px;
+      box-shadow:
+        0 12px 32px -12px rgba(24, 42, 74, 0.08),
+        0 2px 6px rgba(24, 42, 74, 0.04);
+    }
+
+    .toolbar-title {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .toolbar-title h1 {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .toolbar-title span {
+      font-size: 12px;
+      color: var(--ink-soft);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill-btn {
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(30, 34, 40, 0.09);
+      background: #ffffff;
+      color: var(--ink);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: 0 2px 8px rgba(24, 42, 74, 0.05);
+    }
+
+    .pill-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 14px rgba(24, 42, 74, 0.09);
+    }
+
+    .pill-btn.active {
+      background: #1e2228;
+      color: #ffffff;
+      border-color: #1e2228;
+    }
+
+    .pill-btn.primary {
+      background: #364CE4;
+      color: #ffffff;
+      border-color: transparent;
+      box-shadow: 0 8px 20px -6px rgba(54, 76, 228, 0.45);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(290px, 320px));
+      gap: 32px;
+      width: 100%;
+      max-width: 1120px;
+      justify-content: center;
+    }
+
+    @media (max-width: 1020px) {
+      .grid { grid-template-columns: repeat(auto-fit, minmax(290px, 320px)); }
+    }
+
+    .concept {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .concept-meta {
+      text-align: center;
+    }
+
+    .concept-meta h2 {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .concept-meta p {
+      font-size: 12px;
+      color: var(--ink-soft);
+      margin-top: 2px;
+    }
+
+    /* Shared phone shell */
+    .phone {
+      width: 306px;
+      height: 630px;
+      border-radius: 36px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+    }
+
+    .phone:hover {
+      transform: translateY(-4px);
+    }
+
+    .status-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #42BD49;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+
+    .status-dot:hover {
+      transform: scale(1.18);
+    }
+
+    /* Airy 4-digit PIN pairing overlay */
+    .pin-sheet {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(20px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 20px;
+      z-index: 10;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .pin-sheet.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .pin-title {
+      font-size: 26px;
+      font-weight: 500;
+      letter-spacing: -0.025em;
+      color: #42BD49;
+      min-height: 34px;
+    }
+
+    .pin-body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      margin-top: 2px;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .pin-sheet.is-connecting .pin-body {
+      opacity: 0;
+      transform: translateY(6px);
+      pointer-events: none;
+    }
+
+    .pin-sub {
+      font-size: 13px;
+      color: var(--ink-soft);
+      text-align: center;
+    }
+
+    .pin-boxes {
+      display: flex;
+      gap: 14px;
+      margin: 4px 0;
+    }
+
+    .pin-input {
+      width: 36px;
+      height: 46px;
+      border: none;
+      border-bottom: 1.5px solid rgba(30, 34, 40, 0.18);
+      border-radius: 0;
+      background: transparent;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 500;
+      color: var(--ink);
+      outline: none;
+      transition: border-color 0.18s ease;
+    }
+
+    .pin-input:focus {
+      border-bottom-color: #42BD49;
+    }
+
+    .pin-cancel {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--ink-faint);
+      background: none;
+      border: none;
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+
+    .pin-cancel:hover {
+      color: var(--ink-soft);
+    }
+
+    /* Transcript container sits cleanly above the radial arc */
+    .transcript-shell {
+      flex: 0 0 46%;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      margin-bottom: auto;
+      position: relative;
+      z-index: 2;
+    }
+
+    .transcript-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      font-size: 25px;
+      line-height: 1.3;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      color: #969ea8;
+      overflow-y: auto;
+      padding: 26px 4px 10px 0;
+      scrollbar-width: none;
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.04) 0%, rgba(0, 0, 0, 0.28) 14%, #000 32%, #000 100%);
+      mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.04) 0%, rgba(0, 0, 0, 0.28) 14%, #000 32%, #000 100%);
+    }
+
+    .transcript-spacer {
+      flex: 1 1 auto;
+    }
+
+    .transcript-area::-webkit-scrollbar { display: none; }
+
+    .word-prev2 {
+      color: #6b737e;
+      transition: color 0.18s ease;
+    }
+
+    .word-prev1 {
+      color: #454c56;
+      transition: color 0.18s ease;
+    }
+
+    .word-latest {
+      color: #171a20;
+      transition: color 0.15s ease;
+    }
+
+    .word-raw {
+      color: #9a7b7b;
+      opacity: 0.78;
+      text-decoration: underline;
+      text-decoration-color: rgba(211, 36, 36, 0.22);
+      text-underline-offset: 4px;
+    }
+
+    .word-refined {
+      color: #1f242b;
+      animation: settleIn 0.55s ease;
+    }
+
+    @keyframes settleIn {
+      0% { background: rgba(44, 199, 55, 0.16); border-radius: 6px; }
+      100% { background: transparent; }
+    }
+
+    /* Full-width invisible top clip so the aura never has sharp side edges */
+    .radial-dome {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 265px;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Soft gradient divider line ONLY (inset with side margins, hidden when idle) */
+    .radial-dome::after {
+      content: "";
+      position: absolute;
+      left: 26px;
+      right: 26px;
+      top: 0;
+      height: 1.5px;
+      border-radius: 999px;
+      background: linear-gradient(
+        90deg,
+        rgba(54, 76, 228, 0) 0%,
+        rgba(54, 76, 228, calc(0.18 + var(--voice-level, 0.25) * 0.55)) 50%,
+        rgba(54, 76, 228, 0) 100%
+      );
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .phone-var-c .radial-dome::after {
+      background: linear-gradient(
+        90deg,
+        rgba(54, 76, 228, 0) 0%,
+        rgba(54, 76, 228, calc(0.2 + var(--voice-level, 0.25) * 0.5)) 35%,
+        rgba(66, 189, 73, calc(0.2 + var(--voice-level, 0.25) * 0.5)) 65%,
+        rgba(66, 189, 73, 0) 100%
+      );
+    }
+
+    .is-recording .radial-dome::after {
+      opacity: 1;
+    }
+
+    /* Disable the static ::before blob; the <canvas class="aura-canvas"> renders the flowing frequency aura */
+    .radial-dome::before {
+      display: none;
+    }
+
+    .aura-canvas {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 200px;
+      pointer-events: none;
+      filter: blur(16px);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .is-recording .aura-canvas {
+      opacity: 1;
+    }
+
+    .below-line-target {
+      margin-top: 8px;
+      margin-bottom: 4px;
+      font-size: 12px;
+      color: #a4adb8;
+      letter-spacing: 0.02em;
+      text-align: center;
+      position: relative;
+      z-index: 2;
+      transition: color 0.25s ease;
+    }
+
+    .below-line-target.focused {
+      color: #364CE4;
+    }
+
+    .speaking-line,
+    .voice-aura {
+      display: none;
+    }
+
+    @keyframes auraBreathe {
+      0%, 100% { opacity: 0.32; transform: scaleY(0.82) scaleX(0.9); }
+      50% { opacity: 0.78; transform: scaleY(1.15) scaleX(1.02); }
+    }
+
+    .cursor-bar {
+      display: inline-block;
+      width: 2px;
+      height: 22px;
+      background: #364CE4;
+      margin-left: 3px;
+      vertical-align: -3px;
+      border-radius: 2px;
+      opacity: 0;
+    }
+
+    .is-recording .cursor-bar {
+      animation: blink 1s infinite;
+      opacity: 1;
+    }
+
+    /* ================= 3 AIRY ICE SHEET VARIATIONS (#FFFFFF + #364CE4 + #42BD49) ================= */
+    .phone-1 {
+      background: #ffffff;
+      border: 1.5px solid rgba(255, 255, 255, 0.95);
+      box-shadow:
+        0 30px 70px -20px rgba(34, 65, 110, 0.14),
+        0 8px 24px -8px rgba(34, 65, 110, 0.06);
+      padding: 28px 26px 26px;
+    }
+
+    .p1-top {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      margin-bottom: 22px;
+    }
+
+    /* Button styles: Red Mic + subtle broken corner outlines breathing with voice */
+    .rec-core {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #ea3a3a, #c71d1d);
+      box-shadow:
+        0 10px 24px -6px rgba(205, 30, 30, 0.42),
+        0 2px 6px rgba(205, 30, 30, 0.16);
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      color: #ffffff;
+    }
+
+    .is-recording .rec-core {
+      box-shadow:
+        0 10px calc(22px + var(--voice-level, 0.15) * 16px) -4px rgba(229, 53, 53, calc(0.4 + var(--voice-level, 0.15) * 0.35)),
+        0 0 0 calc(var(--voice-level, 0.1) * 8px) rgba(229, 53, 53, 0.08);
+      transform: scale(calc(1 + var(--voice-level, 0) * 0.05));
+    }
+
+    /* 3 crisp 1px concentric broken hairline circles breathing with voice */
+    .rec-ring {
+      position: absolute;
+      width: 88px;
+      height: 88px;
+      pointer-events: none;
+      transition: transform 0.05s linear, color 0.2s ease;
+    }
+
+    .rec-ring-1 { color: rgba(30, 34, 40, 0.34); }
+    .rec-ring-2 { color: rgba(30, 34, 40, 0.18); }
+    .rec-ring-3 { color: rgba(30, 34, 40, 0.08); }
+
+    .is-recording .rec-ring-1 {
+      color: rgba(211, 36, 36, calc(0.28 + var(--voice-level, 0.1) * 0.55));
+      transform: scale(calc(1 + var(--voice-level, 0.05) * 0.08));
+    }
+
+    .is-recording .rec-ring-2 {
+      color: rgba(211, 36, 36, calc(0.16 + var(--voice-level, 0.1) * 0.4));
+      transform: scale(calc(1 + var(--voice-level, 0.05) * 0.15));
+    }
+
+    .is-recording .rec-ring-3 {
+      color: rgba(211, 36, 36, calc(0.08 + var(--voice-level, 0.1) * 0.3));
+      transform: scale(calc(1 + var(--voice-level, 0.05) * 0.22));
+    }
+
+    /* Option 2: All Green (#42BD49 line, text, aura, button, rings) */
+    .phone-green .below-line-target.focused { color: #42BD49; }
+    .phone-green .radial-dome::after {
+      background: linear-gradient(90deg, rgba(66,189,73,0) 0%, rgba(66,189,73,calc(0.2 + var(--voice-level,0.25)*0.55)) 50%, rgba(66,189,73,0) 100%);
+    }
+    .phone-green .rec-core {
+      background: #42BD49;
+      box-shadow: 0 10px 24px -6px rgba(66, 189, 73, 0.42), 0 2px 6px rgba(66, 189, 73, 0.16);
+    }
+    .phone-green.is-recording .rec-core {
+      box-shadow: 0 10px calc(22px + var(--voice-level,0.15)*16px) -4px rgba(66,189,73,calc(0.38 + var(--voice-level,0.15)*0.35)), 0 0 0 calc(var(--voice-level,0.1)*8px) rgba(66,189,73,0.1);
+    }
+    .phone-green.is-recording .rec-ring-1 { color: rgba(66, 189, 73, calc(0.3 + var(--voice-level, 0.1) * 0.55)); }
+    .phone-green.is-recording .rec-ring-2 { color: rgba(66, 189, 73, calc(0.18 + var(--voice-level, 0.1) * 0.4)); }
+    .phone-green.is-recording .rec-ring-3 { color: rgba(66, 189, 73, calc(0.09 + var(--voice-level, 0.1) * 0.3)); }
+
+    /* Option 3: All Blue (#364CE4 line, text, aura, button, rings) */
+    .phone-blue .below-line-target.focused { color: #364CE4; }
+    .phone-blue .rec-core {
+      background: #364CE4;
+      box-shadow: 0 10px 24px -6px rgba(54, 76, 228, 0.42), 0 2px 6px rgba(54, 76, 228, 0.16);
+    }
+    .phone-blue.is-recording .rec-core {
+      box-shadow: 0 10px calc(22px + var(--voice-level,0.15)*16px) -4px rgba(54,76,228,calc(0.38 + var(--voice-level,0.15)*0.35)), 0 0 0 calc(var(--voice-level,0.1)*8px) rgba(54,76,228,0.1);
+    }
+    .phone-blue.is-recording .rec-ring-1 { color: rgba(54, 76, 228, calc(0.3 + var(--voice-level, 0.1) * 0.55)); }
+    .phone-blue.is-recording .rec-ring-2 { color: rgba(54, 76, 228, calc(0.18 + var(--voice-level, 0.1) * 0.4)); }
+    .phone-blue.is-recording .rec-ring-3 { color: rgba(54, 76, 228, calc(0.09 + var(--voice-level, 0.1) * 0.3)); }
+    .phone-var-b {
+      background: #364CE4;
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      box-shadow:
+        0 30px 70px -20px rgba(54, 76, 228, 0.35),
+        0 8px 24px -8px rgba(54, 76, 228, 0.2);
+    }
+
+    .phone-var-b .transcript-area { color: rgba(255, 255, 255, 0.48); }
+    .phone-var-b .word-prev2 { color: rgba(255, 255, 255, 0.65); }
+    .phone-var-b .word-prev1 { color: rgba(255, 255, 255, 0.82); }
+    .phone-var-b .word-latest { color: #ffffff; }
+    .phone-var-b .cursor-bar { background: #ffffff; }
+    .phone-var-b .below-line-target { color: rgba(255, 255, 255, 0.65); }
+    .phone-var-b .below-line-target.focused { color: rgba(255, 255, 255, 0.85); }
+    .phone-var-b .radial-dome::after {
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.6) 50%, rgba(255,255,255,0) 100%);
+    }
+    .phone-var-b .rec-core {
+      background: #ffffff;
+      color: #364CE4;
+      box-shadow: 0 10px 24px -6px rgba(10, 18, 60, 0.35);
+    }
+    .phone-var-b .stop-sq { background: #364CE4; }
+    .phone-var-b.is-recording .rec-core {
+      box-shadow:
+        0 10px calc(22px + var(--voice-level, 0.15) * 16px) -4px rgba(10, 18, 60, 0.38),
+        0 0 0 calc(var(--voice-level, 0.1) * 8px) rgba(255, 255, 255, 0.18);
+      transform: scale(calc(1 + var(--voice-level, 0) * 0.05));
+    }
+
+    /* Option C: Full #42BD49 Fresh Green Canvas */
+    .phone-var-c {
+      background: #42BD49;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      box-shadow:
+        0 30px 70px -20px rgba(66, 189, 73, 0.35),
+        0 8px 24px -8px rgba(66, 189, 73, 0.2);
+    }
+
+    .phone-var-c .transcript-area { color: rgba(255, 255, 255, 0.52); }
+    .phone-var-c .word-prev2 { color: rgba(255, 255, 255, 0.68); }
+    .phone-var-c .word-prev1 { color: rgba(255, 255, 255, 0.85); }
+    .phone-var-c .word-latest { color: #ffffff; }
+    .phone-var-c .cursor-bar { background: #ffffff; }
+    .phone-var-c .below-line-target { color: rgba(255, 255, 255, 0.72); }
+    .phone-var-c .below-line-target.focused { color: rgba(255, 255, 255, 0.92); }
+    .phone-var-c .radial-dome::after {
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%);
+    }
+    .phone-var-c .status-dot { background: #ffffff; }
+    .phone-var-c .rec-core {
+      background: #ffffff;
+      color: #42BD49;
+      box-shadow: 0 10px 24px -6px rgba(15, 65, 20, 0.3);
+    }
+    .phone-var-c .stop-sq { background: #42BD49; }
+    .phone-var-c.is-recording .rec-core {
+      box-shadow:
+        0 10px calc(22px + var(--voice-level, 0.15) * 16px) -4px rgba(15, 65, 20, 0.35),
+        0 0 0 calc(var(--voice-level, 0.1) * 8px) rgba(255, 255, 255, 0.22);
+      transform: scale(calc(1 + var(--voice-level, 0) * 0.05));
+    }
+
+    /* ================= RECORD BUTTON WITH MIC ICON ================= */
+    .rec-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 14px 0 2px;
+      margin-top: auto;
+      position: relative;
+      z-index: 2;
+      flex-shrink: 0;
+    }
+
+    .rec-btn {
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      position: relative;
+      display: grid;
+      place-items: center;
+      outline: none;
+    }
+
+    .rec-rings {
+      display: none;
+    }
+
+    .rec-btn:hover .rec-core {
+      transform: scale(1.04);
+    }
+
+    .rec-core svg {
+      width: 20px;
+      height: 20px;
+      transition: opacity 0.15s ease, transform 0.2s ease;
+    }
+
+    .stop-sq {
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      background: #ffffff;
+      opacity: 0;
+      transform: scale(0.6);
+      transition: all 0.18s ease;
+    }
+
+    .is-recording .rec-core svg {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+
+    .is-recording .stop-sq {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    @keyframes halo {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.09); opacity: 0.5; }
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-title">
+      <h1>PixMickey — Airy UI Exploration</h1>
+      <span>Scrolls up as you speak, fades softly at the bottom line, and highlights the latest word.</span>
+    </div>
+    <div class="toolbar-actions">
+      <button class="pill-btn primary" id="micBtn">Use Mac Mic Breathing</button>
+      <button class="pill-btn" id="simBtn">Simulate Live + Fix</button>
+      <button class="pill-btn active" data-target="typing in grokbot..." data-focused="true">grokbot</button>
+      <button class="pill-btn" data-target="typing in antigravity..." data-focused="true">antigravity</button>
+      <button class="pill-btn" data-target="no textbox" data-focused="false">no textbox</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- OPTION 1 -->
+    <div class="concept">
+      <div class="phone phone-1" id="phone1">
+        <div class="p1-top" style="justify-content: flex-end;">
+          <span class="status-dot" id="d1"></span>
+        </div>
+        <div class="transcript-shell">
+          <div class="transcript-area" id="txt1"></div>
+        </div>
+        <div class="radial-dome">
+          <canvas class="aura-canvas" id="aura1"></canvas>
+          <div class="below-line-target focused" id="t1">typing in grokbot...</div>
+        </div>
+        <div class="rec-wrap">
+          <button class="rec-btn" data-phone="phone1" aria-label="Toggle dictation">
+            <svg class="rec-ring rec-ring-1" viewBox="0 0 88 88" fill="none">
+              <circle cx="44" cy="44" r="30" stroke="currentColor" stroke-width="1"/>
+            </svg>
+            <svg class="rec-ring rec-ring-2" viewBox="0 0 88 88" fill="none">
+              <circle cx="44" cy="44" r="34" stroke="currentColor" stroke-width="1"/>
+            </svg>
+            <svg class="rec-ring rec-ring-3" viewBox="0 0 88 88" fill="none">
+              <circle cx="44" cy="44" r="38" stroke="currentColor" stroke-width="1"/>
+            </svg>
+            <span class="rec-core">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="8.5" y="2.5" width="7" height="11" rx="3.5"/>
+                <path d="M5 10.5a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="17.5" x2="12" y2="21.5"/>
+              </svg>
+              <span class="stop-sq"></span>
+            </span>
+          </button>
+        </div>
+        <div class="pin-sheet" id="pin1">
+          <div class="pin-title" id="pinTitle1">Connect to Mac</div>
+          <div class="pin-body">
+            <div class="pin-sub">Enter the 4-digit PIN on your Mac</div>
+            <div class="pin-boxes">
+              <input class="pin-input" maxlength="1" inputmode="numeric" />
+              <input class="pin-input" maxlength="1" inputmode="numeric" />
+              <input class="pin-input" maxlength="1" inputmode="numeric" />
+              <input class="pin-input" maxlength="1" inputmode="numeric" />
+            </div>
+            <button class="pin-cancel" data-close-pin="pin1">Cancel</button>
+          </div>
+        </div>
+      </div>
+      <div class="concept-meta">
+        <h2>Option 1 — Blue Aura + Red Mic</h2>
+        <p>#364CE4 line, text &amp; aura · Red record button &amp; rings</p>
+      </div>
+    </div>
+
+    <!-- OPTION 2: ALL GREEN -->
+    <div class="concept">
+      <div class="phone phone-1 phone-green" id="phone2">
+        <div class="p1-top">
+          <span class="status-dot" id="d2"></span>
+        </div>
+        <div class="transcript-shell">
+          <div class="transcript-area" id="txt2"></div>
+        </div>
+        <div class="radial-dome">
+          <canvas class="aura-canvas" id="aura2"></canvas>
+          <div class="below-line-target focused" id="t2">typing in grokbot...</div>
+        </div>
+        <div class="rec-wrap">
+          <button class="rec-btn" data-phone="phone2" aria-label="Toggle dictation">
+            <svg class="rec-ring rec-ring-1" viewBox="0 0 88 88" fill="none"><circle cx="44" cy="44" r="30" stroke="currentColor" stroke-width="1"/></svg>
+            <svg class="rec-ring rec-ring-2" viewBox="0 0 88 88" fill="none"><circle cx="44" cy="44" r="34" stroke="currentColor" stroke-width="1"/></svg>
+            <svg class="rec-ring rec-ring-3" viewBox="0 0 88 88" fill="none"><circle cx="44" cy="44" r="38" stroke="currentColor" stroke-width="1"/></svg>
+            <span class="rec-core">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="8.5" y="2.5" width="7" height="11" rx="3.5"/>
+                <path d="M5 10.5a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="17.5" x2="12" y2="21.5"/>
+              </svg>
+              <span class="stop-sq"></span>
+            </span>
+          </button>
+        </div>
+      </div>
+      <div class="concept-meta">
+        <h2>Option 2 — All Green (#42BD49)</h2>
+        <p>#42BD49 line, text, aura, button &amp; rings</p>
+      </div>
+    </div>
+
+    <!-- OPTION 3: ALL BLUE -->
+    <div class="concept">
+      <div class="phone phone-1 phone-blue" id="phone3">
+        <div class="p1-top">
+          <span class="status-dot" id="d3"></span>
+        </div>
+        <div class="transcript-shell">
+          <div class="transcript-area" id="txt3"></div>
+        </div>
+        <div class="radial-dome">
+          <canvas class="aura-canvas" id="aura3"></canvas>
+          <div class="below-line-target focused" id="t3">typing in grokbot...</div>
+        </div>
+        <div class="rec-wrap">
+          <button class="rec-btn" data-phone="phone3" aria-label="Toggle dictation">
+            <svg class="rec-ring rec-ring-1" viewBox="0 0 88 88" fill="none"><circle cx="44" cy="44" r="30" stroke="currentColor" stroke-width="1"/></svg>
+            <svg class="rec-ring rec-ring-2" viewBox="0 0 88 88" fill="none"><circle cx="44" cy="44" r="34" stroke="currentColor" stroke-width="1"/></svg>
+            <svg class="rec-ring rec-ring-3" viewBox="0 0 88 88" fill="none"><circle cx="44" cy="44" r="38" stroke="currentColor" stroke-width="1"/></svg>
+            <span class="rec-core">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="8.5" y="2.5" width="7" height="11" rx="3.5"/>
+                <path d="M5 10.5a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="17.5" x2="12" y2="21.5"/>
+              </svg>
+              <span class="stop-sq"></span>
+            </span>
+          </button>
+        </div>
+      </div>
+      <div class="concept-meta">
+        <h2>Option 3 — All Blue (#364CE4)</h2>
+        <p>#364CE4 line, text, aura, button &amp; rings</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ALL_PHONES = ["phone1", "phone2", "phone3"];
+    const ALL_TXTS = ["txt1", "txt2", "txt3"];
+    const ALL_TARGETS = ["t1", "t2", "t3"];
+    const ALL_DOTS = ["d1", "d2", "d3"];
+    const ALL_AURAS = ["aura1", "aura2", "aura3"];
+
+    // Center-weighted organic frequency aura renderer (9 smoothed plumes, deepest in center)
+    const AURA_BANDS = 9;
+    const bandSmoothed = new Float32Array(AURA_BANDS);
+
+    function drawAura(bands) {
+      ALL_AURAS.forEach((id) => {
+        const canvas = document.getElementById(id);
+        if (!canvas) return;
+        const w = canvas.clientWidth || 306;
+        const h = canvas.clientHeight || 200;
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, w, h);
+
+        const padX = 26;
+        const usableW = w - padX * 2;
+        const step = usableW / (AURA_BANDS - 1);
+        const phase = performance.now() * 0.0035;
+
+        // Flowing organic waveform across the width (gentle edge taper, no forced center spike)
+        ctx.beginPath();
+        ctx.moveTo(padX, 0);
+        const pts = [];
+        for (let i = 0; i < AURA_BANDS; i++) {
+          const norm = (i / (AURA_BANDS - 1)) * 2 - 1; // -1 .. +1
+          const edgeTaper = 1 - Math.pow(norm, 4) * 0.75; // keeps edges soft, allows peaks anywhere across middle
+          const flow = 0.5 + 0.5 * Math.sin(phase + i * 0.85);
+          const x = padX + i * step;
+          const depth = (6 + bands[i] * 58 * (0.65 + 0.35 * flow)) * edgeTaper;
+          pts.push({ x, y: Math.min(h - 10, depth) });
+        }
+
+        ctx.lineTo(pts[0].x, pts[0].y);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const mx = (pts[i].x + pts[i + 1].x) / 2;
+          const my = (pts[i].y + pts[i + 1].y) / 2;
+          ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+        }
+        const last = pts[pts.length - 1];
+        ctx.lineTo(last.x, last.y);
+        ctx.lineTo(w - padX, 0);
+        ctx.closePath();
+
+        const grad = ctx.createLinearGradient(0, 0, 0, h * 0.75);
+        if (id === "aura2") {
+          grad.addColorStop(0, "rgba(66, 189, 73, 0.22)");
+          grad.addColorStop(0.5, "rgba(66, 189, 73, 0.08)");
+          grad.addColorStop(1, "rgba(66, 189, 73, 0)");
+        } else {
+          grad.addColorStop(0, "rgba(54, 76, 228, 0.22)");
+          grad.addColorStop(0.5, "rgba(54, 76, 228, 0.08)");
+          grad.addColorStop(1, "rgba(54, 76, 228, 0)");
+        }
+        ctx.fillStyle = grad;
+        ctx.fill();
+      });
+    }
+
+    const initialSample = "Okay, this is me testing out the live transcription on my Pixel right now.";
+    const simSample = "Okay, this is me testing out the live transcription on my Pixel right now — as I keep talking, the older lines gently scroll upward while the newest word stays sharp and dark right above the speaking line.";
+    const simWords = simSample.split(" ");
+    const gibberishPool = ["smooth", "airy", "listening", "live", "words", "flowing", "pixel", "voice", "typing", "right", "now", "clean", "signal"];
+    let simTimer = null;
+
+    let audioCtx = null;
+    let analyser = null;
+    let micStream = null;
+    let rafId = null;
+    let recognition = null;
+    let speechWorking = false;
+    let smoothedLevel = 0;
+    let gibberishWords = [];
+    let lastGibberishAt = 0;
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function setTranscript(text, options = {}) {
+      const { rawTailCount = 0, refinedIndices = [] } = options;
+      const trimmed = text.trim();
+      let html = "";
+      if (trimmed.length > 0) {
+        const parts = trimmed.split(/\s+/);
+        const n = parts.length;
+        const refinedSet = new Set(refinedIndices);
+        html = parts
+          .map((w, i) => {
+            const safe = escapeHtml(w);
+            if (rawTailCount > 0 && i >= n - rawTailCount) {
+              return `<span class="word-raw">${safe}</span>`;
+            }
+            if (refinedSet.has(i)) {
+              return `<span class="word-refined">${safe}</span>`;
+            }
+            if (i === n - 1) return `<span class="word-latest">${safe}</span>`;
+            if (i === n - 2) return `<span class="word-prev1">${safe}</span>`;
+            if (i === n - 3) return `<span class="word-prev2">${safe}</span>`;
+            return safe;
+          })
+          .join(" ") + `<span class="cursor-bar"></span>`;
+      } else {
+        html = `<span class="cursor-bar"></span>`;
+      }
+      ALL_TXTS.forEach((id) => {
+        const el = document.getElementById(id);
+        el.innerHTML = `<div class="transcript-spacer"></div><div>${html}</div>`;
+        el.scrollTop = el.scrollHeight;
+      });
+    }
+
+    setTranscript(initialSample);
+
+    function setRecordingAll(on, liveMic = false) {
+      ALL_PHONES.forEach((id) => {
+        const el = document.getElementById(id);
+        el.classList.toggle("is-recording", on);
+        el.classList.toggle("mic-live", on && liveMic);
+      });
+      if (on && !liveMic) {
+        drawAura(new Float32Array([0.15, 0.28, 0.42, 0.58, 0.72, 0.55, 0.38, 0.25, 0.14]));
+      }
+    }
+
+    function startBrowserSpeech() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return;
+      try {
+        recognition = new SR();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = "en-US";
+        let finalTranscript = "";
+        recognition.onresult = (event) => {
+          speechWorking = true;
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const t = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+              finalTranscript += t + " ";
+            } else {
+              interim += t;
+            }
+          }
+          setTranscript(finalTranscript + interim);
+        };
+        recognition.onerror = () => {
+          speechWorking = false;
+        };
+        recognition.onend = () => {
+          if (micStream && recognition) {
+            try { recognition.start(); } catch (_) {}
+          }
+        };
+        recognition.start();
+      } catch (_) {
+        speechWorking = false;
+      }
+    }
+
+    async function toggleMacMic() {
+      const btn = document.getElementById("micBtn");
+      if (micStream) {
+        stopMacMic();
+        return;
+      }
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const source = audioCtx.createMediaStreamSource(micStream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.35;
+        source.connect(analyser);
+
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const freq = new Uint8Array(analyser.frequencyBinCount);
+        speechWorking = false;
+        gibberishWords = [];
+        lastGibberishAt = 0;
+        setTranscript("");
+        setRecordingAll(true, true);
+        btn.textContent = "Stop Mac Mic";
+        startBrowserSpeech();
+
+        const tick = () => {
+          analyser.getByteTimeDomainData(data);
+          analyser.getByteFrequencyData(freq);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) {
+            const v = (data[i] - 128) / 128;
+            sum += v * v;
+          }
+          const rms = Math.sqrt(sum / data.length);
+          const gated = Math.max(0, rms - 0.012);
+          const target = Math.min(1, gated * 7.5);
+          const coeff = target > smoothedLevel ? 0.55 : 0.25;
+          smoothedLevel = smoothedLevel * (1 - coeff) + target * coeff;
+
+          // Map voice frequency bins symmetrically around the center band
+          for (let b = 0; b < AURA_BANDS; b++) {
+            const distFromCenter = Math.abs(b - (AURA_BANDS - 1) / 2);
+            const binIdx = Math.min(freq.length - 1, 2 + Math.round(distFromCenter * 4));
+            const rawBand = Math.max(0, freq[binIdx] / 255 - 0.08) * 1.25;
+            const val = Math.min(1, rawBand * (0.4 + smoothedLevel * 0.9));
+            const c = val > bandSmoothed[b] ? 0.5 : 0.22;
+            bandSmoothed[b] = bandSmoothed[b] * (1 - c) + val * c;
+          }
+          drawAura(bandSmoothed);
+
+          const scale = (1 + smoothedLevel * 0.14).toFixed(3);
+          const glow = `${(smoothedLevel * 10).toFixed(1)}px`;
+          const glow2 = `${(smoothedLevel * 16).toFixed(1)}px`;
+          ALL_PHONES.forEach((id) => {
+            const el = document.getElementById(id);
+            el.style.setProperty("--voice-level", smoothedLevel.toFixed(3));
+            el.style.setProperty("--voice-scale", scale);
+            el.style.setProperty("--voice-glow", glow);
+            el.style.setProperty("--voice-glow2", glow2);
+          });
+
+          const now = performance.now();
+          if (!speechWorking && rms > 0.025 && now - lastGibberishAt > 260) {
+            lastGibberishAt = now;
+            const w = gibberishPool[gibberishWords.length % gibberishPool.length];
+            gibberishWords.push(w);
+            setTranscript(gibberishWords.join(" "));
+          }
+
+          rafId = requestAnimationFrame(tick);
+        };
+        tick();
+      } catch (err) {
+        alert("Could not access Mac microphone: " + err.message);
+        stopMacMic();
+      }
+    }
+
+    function stopMacMic() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      if (recognition) {
+        try { recognition.stop(); } catch (_) {}
+        recognition = null;
+      }
+      if (micStream) {
+        micStream.getTracks().forEach((t) => t.stop());
+        micStream = null;
+      }
+      if (audioCtx) {
+        audioCtx.close();
+        audioCtx = null;
+      }
+      smoothedLevel = 0;
+      ALL_PHONES.forEach((id) => {
+        const el = document.getElementById(id);
+        el.classList.remove("is-recording", "mic-live");
+        el.style.removeProperty("--voice-level");
+        el.style.removeProperty("--voice-scale");
+        el.style.removeProperty("--voice-glow");
+        el.style.removeProperty("--voice-glow2");
+      });
+      document.getElementById("micBtn").textContent = "Use Mac Mic Breathing";
+    }
+
+    document.getElementById("micBtn").addEventListener("click", toggleMacMic);
+
+    let isConnectedSim = true;
+
+    function updateConnectedUi(connected) {
+      isConnectedSim = connected;
+      ALL_DOTS.forEach((id) => {
+        const dot = document.getElementById(id);
+        dot.style.background = connected ? "#42BD49" : "#969ea8";
+        dot.title = connected ? "Connected (click to disconnect)" : "Disconnected (click to pair)";
+      });
+      ALL_TARGETS.forEach((id) => {
+        const el = document.getElementById(id);
+        el.textContent = connected ? "typing in grokbot..." : "not connected — tap dot to pair";
+        el.classList.toggle("focused", connected);
+      });
+      if (!connected) {
+        setRecordingAll(false);
+      }
+    }
+
+    function openPinSheet() {
+      const sheet = document.getElementById("pin1");
+      const title = document.getElementById("pinTitle1");
+      const inputs = Array.from(sheet.querySelectorAll(".pin-input"));
+      sheet.classList.remove("is-connecting");
+      title.textContent = "Connect to Mac";
+      inputs.forEach((inp) => (inp.value = ""));
+      sheet.classList.add("open");
+      setTimeout(() => inputs[0].focus(), 50);
+    }
+
+    // Snappier typewriter transition: "Connect to Mac" -> backspace to "Connect" -> type "ing..."
+    function typeMorphConnecting(el, done) {
+      const base = "Connect";
+      let cur = el.textContent;
+      function eraseTick() {
+        if (cur.length > base.length) {
+          cur = cur.slice(0, -1);
+          el.textContent = cur;
+          setTimeout(eraseTick, 12 + Math.random() * 10);
+        } else {
+          const suffix = "ing...";
+          let k = 0;
+          setTimeout(function typeTick() {
+            k++;
+            el.textContent = base + suffix.slice(0, k);
+            if (k < suffix.length) {
+              setTimeout(typeTick, 14 + Math.random() * 14);
+            } else if (done) {
+              setTimeout(done, 340);
+            }
+          }, 40);
+        }
+      }
+      eraseTick();
+    }
+
+    ALL_DOTS.forEach((id) => {
+      document.getElementById(id).addEventListener("click", () => {
+        if (isConnectedSim) {
+          updateConnectedUi(false);
+        } else {
+          openPinSheet();
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-close-pin]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById(btn.dataset.closePin).classList.remove("open");
+      });
+    });
+
+    (function wirePinInputs() {
+      const sheet = document.getElementById("pin1");
+      const title = document.getElementById("pinTitle1");
+      const inputs = Array.from(sheet.querySelectorAll(".pin-input"));
+      inputs.forEach((inp, idx) => {
+        inp.addEventListener("input", () => {
+          inp.value = inp.value.replace(/\D/g, "").slice(0, 1);
+          if (inp.value && idx < inputs.length - 1) {
+            inputs[idx + 1].focus();
+          }
+          if (inputs.every((x) => x.value.length === 1)) {
+            sheet.classList.add("is-connecting");
+            typeMorphConnecting(title, () => {
+              sheet.classList.remove("open", "is-connecting");
+              updateConnectedUi(true);
+            });
+          }
+        });
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Backspace" && !inp.value && idx > 0) {
+            inputs[idx - 1].focus();
+          }
+        });
+      });
+    })();
+
+    document.querySelectorAll(".rec-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!isConnectedSim) {
+          openPinSheet();
+          return;
+        }
+        const phone = document.getElementById(btn.dataset.phone);
+        phone.classList.toggle("is-recording");
+      });
+    });
+
+    document.querySelectorAll("[data-target]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-target]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const label = btn.dataset.target;
+        const focused = btn.dataset.focused === "true";
+
+        ALL_TARGETS.forEach((id) => {
+          const el = document.getElementById(id);
+          el.textContent = label;
+          el.classList.toggle("focused", focused);
+        });
+        ALL_DOTS.forEach((id) => {
+          const dot = document.getElementById(id);
+          dot.style.background = focused ? "#42BD49" : "#969ea8";
+          dot.style.boxShadow = "none";
+        });
+      });
+    });
+
+    const simStages = [
+      // Raw live words stream in (last few words marked raw)
+      { text: "okay this is me", raw: 4 },
+      { text: "okay this is me testing out", raw: 3 },
+      { text: "okay this is me testing out the live", raw: 2 },
+      // Only "Okay," is fixed; earlier/other words stay untouched
+      { text: "Okay, this is me testing out the live", refinedIndices: [0] },
+      { text: "Okay, this is me testing out the live transcription on my pixel", raw: 3 },
+      { text: "Okay, this is me testing out the live transcription on my pixel right now", raw: 3 },
+      // Only "Pixel" and "now." are fixed
+      { text: "Okay, this is me testing out the live transcription on my Pixel right now.", refinedIndices: [11, 13] },
+      { text: "Okay, this is me testing out the live transcription on my Pixel right now. as i keep talking", raw: 4 },
+      { text: "Okay, this is me testing out the live transcription on my Pixel right now. as i keep talking older lines scroll", raw: 3 },
+      // Only "As", "I", "talking,", "up." are fixed
+      { text: "Okay, this is me testing out the live transcription on my Pixel right now. As I keep talking, older lines scroll up.", refinedIndices: [14, 15, 17, 21] }
+    ];
+
+    document.getElementById("simBtn").addEventListener("click", () => {
+      if (simTimer) {
+        clearInterval(simTimer);
+        simTimer = null;
+        setRecordingAll(false);
+        document.getElementById("simBtn").textContent = "Simulate Live + Fix";
+        return;
+      }
+      let idx = 0;
+      setTranscript("");
+      setRecordingAll(true);
+      document.getElementById("simBtn").textContent = "Stop Simulation";
+      simTimer = setInterval(() => {
+        const stage = simStages[idx];
+        setTranscript(stage.text, {
+          rawTailCount: stage.raw || 0,
+          refinedIndices: stage.refinedIndices || []
+        });
+        idx++;
+        if (idx >= simStages.length) {
+          clearInterval(simTimer);
+          simTimer = null;
+          setTimeout(() => {
+            setRecordingAll(false);
+            document.getElementById("simBtn").textContent = "Simulate Live + Fix";
+          }, 700);
+        }
+      }, 650);
+    });
+  </script>
+</body>
+</html>

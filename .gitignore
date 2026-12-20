@@ -1,0 +1,38 @@
+# OS & Editor
+.DS_Store
+*.swp
+*.swo
+*~
+.vscode/
+
+# Scootch inspector notes
+.notes/
+
+# Web UI Preview (Vite / Node)
+node_modules/
+tools/ui-preview/dist/
+.env
+.env.*
+*.log
+
+# Mac App (SwiftPM / Xcode / .app bundle)
+mac/.build/
+mac/build/
+mac/.swiftpm/
+*.xcuserstate
+xcuserdata/
+
+# Android App (Gradle / Kotlin / Android Studio)
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.keystore
+*.jks
+captures/
