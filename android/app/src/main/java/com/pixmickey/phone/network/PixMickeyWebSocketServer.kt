@@ -7,6 +7,7 @@ import io.ktor.server.routing.*
 import io.ktor.server.websocket.*
 import io.ktor.websocket.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicReference
@@ -21,6 +22,20 @@ class PixMickeyWebSocketServer(
     private var engine: ApplicationEngine? = null
     private val activeSession = AtomicReference<DefaultWebSocketServerSession?>(null)
     private val sendScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val sendChannel = Channel<String>(Channel.UNLIMITED)
+
+    init {
+        sendScope.launch {
+            for (msg in sendChannel) {
+                val session = activeSession.get() ?: continue
+                runCatching {
+                    session.send(Frame.Text(msg))
+                }.onFailure { err ->
+                    onError("WS send error: ${err.message}")
+                }
+            }
+        }
+    }
 
     fun start() {
         if (engine != null) return
@@ -62,14 +77,8 @@ class PixMickeyWebSocketServer(
     }
 
     fun send(text: String) {
-        val session = activeSession.get() ?: return
-        sendScope.launch {
-            runCatching {
-                session.send(Frame.Text(text))
-            }.onFailure { err ->
-                onError("WS send error: ${err.message}")
-            }
-        }
+        if (activeSession.get() == null) return
+        sendChannel.trySend(text)
     }
 
     fun stop() {

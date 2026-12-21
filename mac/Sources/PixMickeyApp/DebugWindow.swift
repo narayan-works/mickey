@@ -21,7 +21,7 @@ struct DebugInspectorView: View {
     private var headerSection: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text("PixMickey Debug Inspector")
+                Text("Mickey Debug Inspector")
                     .font(.system(size: 16, weight: .regular))
                     .tracking(-0.4)
                 Text("\(controller.connectionStatus.label)  ·  \(controller.lastLatencySummary)")
@@ -219,8 +219,8 @@ private struct BentoButtonStyle: ButtonStyle {
 private extension TriggerType {
     var shortName: String {
         switch self {
-        case .ptt: return "Hold ⌥Space"
-        case .toggle: return "Toggle ⌥Space"
+        case .ptt: return "Push to talk"
+        case .toggle: return "Toggle"
         }
     }
 }

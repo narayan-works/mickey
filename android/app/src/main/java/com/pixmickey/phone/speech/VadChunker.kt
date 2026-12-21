@@ -14,6 +14,8 @@ import kotlinx.coroutines.withContext
 class VadChunker(
     private val context: Context,
     private val parakeetEngine: ParakeetEngine,
+    private val threshold: Float = 0.15f,
+    private val minSilence: Float = 0.30f,
     private val onSegmentDecoded: (String, Long) -> Unit
 ) {
     companion object {
@@ -31,8 +33,8 @@ class VadChunker(
         cancel()
         val silero = SileroVadModelConfig(
             model = "silero_vad.onnx",
-            threshold = 0.15f,
-            minSilenceDuration = 0.30f,
+            threshold = threshold,
+            minSilenceDuration = minSilence,
             minSpeechDuration = 0.1f,
             windowSize = WINDOW_SIZE,
             maxSpeechDuration = 6.0f

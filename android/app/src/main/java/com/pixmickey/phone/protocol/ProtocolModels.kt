@@ -102,6 +102,14 @@ object PixelMessages {
         put("final", final)
     }.toString()
 
+    /** Full desired text of the dictation so far; the Mac diffs it against what it has typed. */
+    fun sync(id: String, seq: Int, text: String): String = JSONObject().apply {
+        put("type", "sync")
+        put("id", id)
+        put("seq", seq)
+        put("text", text)
+    }.toString()
+
     fun replaceLast(
         id: String,
         seq: Int,

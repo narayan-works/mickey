@@ -28,8 +28,8 @@ public enum TriggerType: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .ptt: return "Push-to-Talk (Hold ⌥Space)"
-        case .toggle: return "Tap-to-Toggle (Press ⌥Space)"
+        case .ptt: return "Push to talk"
+        case .toggle: return "Toggle"
         }
     }
 }
@@ -98,6 +98,7 @@ public enum PixelToMacMessage: Decodable, Equatable, Sendable {
     case partial(id: String, seq: Int, text: String)
     case commit(id: String, seq: Int, text: String, source: String, isFinal: Bool = true)
     case replaceLast(id: String, seq: Int, backspaces: Int, wordBackspaces: Int = 0, text: String, raw: Bool = false)
+    case sync(id: String, seq: Int, text: String)
     case remoteStart(id: String, mode: DictationMode?)
     case error(id: String?, code: String, message: String)
 
@@ -133,6 +134,11 @@ public enum PixelToMacMessage: Decodable, Equatable, Sendable {
             let text = try container.decode(String.self, forKey: .text)
             let raw = try container.decodeIfPresent(Bool.self, forKey: .raw) ?? false
             self = .replaceLast(id: id, seq: seq, backspaces: backspaces, wordBackspaces: wordBackspaces, text: text, raw: raw)
+        case "sync":
+            let id = try container.decode(String.self, forKey: .id)
+            let seq = try container.decode(Int.self, forKey: .seq)
+            let text = try container.decode(String.self, forKey: .text)
+            self = .sync(id: id, seq: seq, text: text)
         case "remote_start":
             let id = try container.decode(String.self, forKey: .id)
             let mode = try container.decodeIfPresent(DictationMode.self, forKey: .mode)

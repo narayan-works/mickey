@@ -81,7 +81,11 @@ final class HudPanelController {
         self.hudState = hudState
     }
 
+    /// The floating "Listening…" pill is switched off; HudState still drives the menu-bar icon.
+    private let pillEnabled = false
+
     func show() {
+        guard pillEnabled else { return }
         if panel == nil {
             let hosting = NSHostingView(rootView: HudPillView(state: hudState))
             let panel = NSPanel(

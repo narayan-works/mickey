@@ -10,6 +10,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -139,6 +143,8 @@ class MainActivity : ComponentActivity() {
             var isDownloadingModel by remember { mutableStateOf(false) }
             var isDownloadingZipformer by remember { mutableStateOf(false) }
 
+            var showIntro by remember { mutableStateOf(savedInstanceState == null) }
+            Box(modifier = Modifier.fillMaxSize()) {
             PixMickeyScreen(
                 state = state,
                 hasMicPermission = hasMicPermission,
@@ -186,6 +192,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             )
+            if (showIntro) LaunchIntro { showIntro = false }
+            }
         }
     }
 
@@ -216,6 +224,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class TargetParts(val pre: String, val core: String, val post: String) {
+    fun text() = pre + core + post
+}
+
 @Composable
 private fun PixMickeyScreen(
     state: ServiceUiState,
@@ -233,10 +245,12 @@ private fun PixMickeyScreen(
     val isListening = state.pixelState == PixelState.LISTENING
     val scrollState = rememberScrollState()
 
+    var showSettings by remember { mutableStateOf(false) }
     var pinOpen by remember { mutableStateOf(false) }
     var pinConnecting by remember { mutableStateOf(false) }
     var pinTitle by remember { mutableStateOf("Connect to Mac") }
     val pinDigits = remember { mutableStateListOf("", "", "", "") }
+    var pinShake by remember { mutableIntStateOf(0) }
     var showConnectedBanner by remember { mutableStateOf(false) }
     // Dot taps while connected: 1st tap -> "Connected" banner, 2nd tap -> Disconnect button.
     var dotArmed by remember { mutableStateOf(false) }
@@ -268,45 +282,84 @@ private fun PixMickeyScreen(
         }
     }
 
-    // Typewriter transition for target label (no textbox <-> dictating in ...)
-    val rawTarget = if (isConnected) {
+    // Typewriter transition for the target label. The label is [pre][app name][post], e.g.
+    // "" + "antigravity" + ""  <->  "dictating in " + "antigravity" + "...".
+    // When only the pre/post part changes, just those characters are typed or erased: the app name stays.
+    val rawTarget: TargetParts = if (isConnected) {
         when {
-            showConnectedBanner && state.targetFocused -> "Connected to Mac"
-            showConnectedBanner && !state.targetFocused -> "Connected · no textbox"
-            !isListening -> state.targetApp.ifBlank { "ready" }
-            state.targetFocused && state.targetLabel.isNotBlank() -> state.targetLabel
-            else -> "no textbox"
+            showConnectedBanner && state.targetFocused -> TargetParts("", "Connected to Mac", "")
+            showConnectedBanner && !state.targetFocused -> TargetParts("", "Connected · no textbox", "")
+            !isListening -> TargetParts("", state.targetApp.ifBlank { "ready" }, "")
+            state.targetFocused && state.targetLabel.isNotBlank() -> {
+                val app = state.targetApp
+                val label = state.targetLabel
+                if (app.isNotBlank() && label.contains(app)) {
+                    TargetParts(label.substringBefore(app), app, label.substringAfter(app))
+                } else TargetParts("", label, "")
+            }
+            else -> TargetParts("", "no textbox", "")
         }
     } else {
-        "Not connected"
+        TargetParts("", "Not connected", "")
     }
-    var displayTarget by remember { mutableStateOf(rawTarget) }
+    var shownTarget by remember { mutableStateOf(rawTarget) }
+    val displayTarget = shownTarget.text()
 
     LaunchedEffect(rawTarget, isConnected) {
         if (!isConnected) {
-            displayTarget = "Not connected"
+            shownTarget = TargetParts("", "Not connected", "")
             return@LaunchedEffect
         }
-        val from = displayTarget
+        val from = shownTarget
         val to = rawTarget
         if (from == to) return@LaunchedEffect
 
-        var prefixLen = 0
-        while (prefixLen < from.length && prefixLen < to.length && from[prefixLen] == to[prefixLen]) {
-            prefixLen++
+        fun lcp(a: String, b: String): Int {
+            var i = 0
+            while (i < a.length && i < b.length && a[i] == b[i]) i++
+            return i
         }
-        var cur = from
+
+        if (from.core == to.core) {
+            // same app name: only the surrounding words change
+            var cur = from
+            while (cur.post.length > lcp(cur.post, to.post)) {
+                cur = cur.copy(post = cur.post.dropLast(1)); shownTarget = cur
+                delay(28L + Random.nextLong(20L))
+            }
+            while (cur.pre.length > lcp(cur.pre, to.pre)) {
+                cur = cur.copy(pre = cur.pre.dropLast(1)); shownTarget = cur
+                delay(28L + Random.nextLong(20L))
+            }
+            delay(60L)
+            while (cur.pre.length < to.pre.length) {
+                cur = cur.copy(pre = to.pre.take(cur.pre.length + 1)); shownTarget = cur
+                delay(36L + Random.nextLong(26L))
+            }
+            while (cur.post.length < to.post.length) {
+                cur = cur.copy(post = to.post.take(cur.post.length + 1)); shownTarget = cur
+                delay(36L + Random.nextLong(26L))
+            }
+            return@LaunchedEffect
+        }
+
+        // different text entirely: erase back to what they share, then type the rest
+        val fromText = from.text()
+        val toText = to.text()
+        val prefixLen = lcp(fromText, toText)
+        var cur = fromText
         while (cur.length > prefixLen) {
             cur = cur.dropLast(1)
-            displayTarget = cur
+            shownTarget = TargetParts("", cur, "")
             delay(28L + Random.nextLong(20L))
         }
         delay(90L)
-        while (cur.length < to.length) {
-            cur = to.take(cur.length + 1)
-            displayTarget = cur
+        while (cur.length < toText.length) {
+            cur = toText.take(cur.length + 1)
+            shownTarget = TargetParts("", cur, "")
             delay(36L + Random.nextLong(26L))
         }
+        shownTarget = to
     }
 
     // Slow, smooth Connect to Mac -> Connecting... typewriter morph when 4 digits match Mac PIN
@@ -323,9 +376,8 @@ private fun PixMickeyScreen(
                 return@LaunchedEffect
             }
             if (entered != expected) {
-                pinTitle = "Wrong PIN"
-                delay(850L)
-                pinTitle = "Connect to Mac"
+                pinShake += 1
+                delay(520L)
                 for (i in 0..3) pinDigits[i] = ""
                 return@LaunchedEffect
             }
@@ -515,6 +567,25 @@ private fun PixMickeyScreen(
                         isRecording = isListening
                     )
                 }
+                if (!isListening && state.liveText.isNotBlank()) {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    Text(
+                        text = "Copy",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(bottom = 14.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0x33FFFFFF))
+                            .clickable {
+                                val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("PixMickey transcript", state.liveText))
+                                android.widget.Toast.makeText(ctx, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
             }
 
             // Lower ~45%: stationary/voice divider, flowing aura, target label, and 3-ring mic button
@@ -635,7 +706,21 @@ private fun PixMickeyScreen(
                         onClick = onToggleDictation
                     )
                 }
+                // Subtle settings button at the right edge, level with the mic
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = 8.dp)
+                        .height(132.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SettingsButton(active = showSettings, onClick = { showSettings = !showSettings })
+                }
             }
+        }
+
+        if (showSettings) {
+            SettingsCard(onClose = { showSettings = false })
         }
 
         // Connect to Mac PIN Sheet Overlay
@@ -644,6 +729,7 @@ private fun PixMickeyScreen(
             connecting = pinConnecting,
             title = pinTitle,
             digits = pinDigits,
+            shake = pinShake,
             onDigitChange = { idx, value -> pinDigits[idx] = value },
             onCancel = { pinOpen = false }
         )
@@ -965,9 +1051,27 @@ private fun PinPairingOverlay(
     connecting: Boolean,
     title: String,
     digits: List<String>,
+    shake: Int,
     onDigitChange: (Int, String) -> Unit,
     onCancel: () -> Unit
 ) {
+    val focusRequesters = remember { List(4) { FocusRequester() } }
+    val shakeX = remember { Animatable(0f) }
+    val shakeRot = remember { Animatable(0f) }
+    LaunchedEffect(shake) {
+        if (shake > 0) {
+            // one aggressive jitter of all the cards, then back to rest
+            launch { shakeRot.animateTo(0f, keyframes {
+                durationMillis = 520
+                0f at 0; -3f at 50; 3f at 100; -2.5f at 160; 2.5f at 210; -2f at 260; 2f at 310; -1.5f at 370; 1.5f at 420; 0f at 520
+            }) }
+            shakeX.animateTo(0f, keyframes {
+                durationMillis = 520
+                0f at 0; -8f at 50; 8f at 100; -7f at 160; 7f at 210; -6f at 260; 6f at 310; -4f at 370; 4f at 420; 0f at 520
+            })
+            runCatching { focusRequesters[0].requestFocus() }
+        }
+    }
     val sheetAlpha by animateFloatAsState(
         targetValue = if (open) 1f else 0f,
         animationSpec = tween(550, easing = FastOutSlowInEasing),
@@ -980,8 +1084,6 @@ private fun PinPairingOverlay(
         animationSpec = tween(450, easing = FastOutSlowInEasing),
         label = "pinBodyAlpha"
     )
-    val focusRequesters = remember { List(4) { FocusRequester() } }
-
     LaunchedEffect(open) {
         if (open) {
             delay(80L)
@@ -1032,60 +1134,58 @@ private fun PinPairingOverlay(
                 )
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.padding(vertical = 4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .padding(vertical = 6.dp)
+                        .graphicsLayer { translationX = shakeX.value.dp.toPx(); rotationZ = shakeRot.value }
                 ) {
                     for (idx in 0..3) {
                         var focused by remember { mutableStateOf(false) }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            BasicTextField(
-                                value = digits[idx],
-                                onValueChange = { raw ->
-                                    val clean = raw.filter { it.isDigit() }.take(1)
-                                    onDigitChange(idx, clean)
-                                    if (clean.isNotEmpty() && idx < 3) {
-                                        runCatching { focusRequesters[idx + 1].requestFocus() }
+                        val cardColor by animateColorAsState(
+                            targetValue = if (focused) Color(0xFF2D2D30) else Color(0xFF1F1F21),
+                            animationSpec = tween(180),
+                            label = "pinCard$idx"
+                        )
+                        BasicTextField(
+                            value = digits[idx],
+                            onValueChange = { raw ->
+                                val clean = raw.filter { it.isDigit() }.take(1)
+                                onDigitChange(idx, clean)
+                                if (clean.isNotEmpty() && idx < 3) {
+                                    runCatching { focusRequesters[idx + 1].requestFocus() }
+                                }
+                            },
+                            singleLine = true,
+                            enabled = !connecting,
+                            cursorBrush = SolidColor(PixMickeyColors.GreenBright),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            textStyle = TextStyle(
+                                color = Color.White,
+                                fontSize = 22.sp,
+                                fontFamily = PixMickeyFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center
+                            ),
+                            modifier = Modifier
+                                .width(42.dp)
+                                .height(50.dp)
+                                .background(cardColor, RoundedCornerShape(8.dp))
+                                .focusRequester(focusRequesters[idx])
+                                .onFocusChanged { focused = it.isFocused }
+                                .onKeyEvent { event ->
+                                    if (event.key == Key.Backspace && digits[idx].isEmpty() && idx > 0) {
+                                        runCatching { focusRequesters[idx - 1].requestFocus() }
+                                        true
+                                    } else {
+                                        false
                                     }
                                 },
-                                singleLine = true,
-                                enabled = !connecting,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                textStyle = TextStyle(
-                                    color = Color.White,
-                                    fontSize = 24.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Medium,
-                                    textAlign = TextAlign.Center
-                                ),
-                                modifier = Modifier
-                                    .width(36.dp)
-                                    .height(42.dp)
-                                    .focusRequester(focusRequesters[idx])
-                                    .onFocusChanged { focused = it.isFocused }
-                                    .onKeyEvent { event ->
-                                        if (event.key == Key.Backspace && digits[idx].isEmpty() && idx > 0) {
-                                            runCatching { focusRequesters[idx - 1].requestFocus() }
-                                            true
-                                        } else {
-                                            false
-                                        }
-                                    },
-                                decorationBox = { innerTextField ->
-                                    Box(contentAlignment = Alignment.Center) {
-                                        innerTextField()
-                                    }
+                            decorationBox = { innerTextField ->
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    innerTextField()
                                 }
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(36.dp)
-                                    .height(1.5.dp)
-                                    .background(
-                                        if (focused) PixMickeyColors.GreenBright
-                                        else PixMickeyColors.PinUnderline
-                                    )
-                            )
-                        }
+                            }
+                        )
                     }
                 }
 

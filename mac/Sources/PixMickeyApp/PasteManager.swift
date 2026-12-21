@@ -14,20 +14,37 @@ final class PasteManager {
         var raw = false
         /// Only remove the trailing "..." (end of dictation / disconnect).
         var clearDotsOnly = false
+        /// `text` is the full desired dictation text; diff it against what is already typed.
+        var sync = false
     }
+
+    /// What this session has typed into the field so far (only used by sync ops).
+    private var typed: [Character] = []
 
     private static let dots = "..."
     /// True while the field currently ends with our "..." marker.
     private var dotsShown = false
+    /// Characters of raw live text typed since the last cleaned/committed text.
+    /// A cleaned replacement may only delete this much, so it can never eat finalized text.
+    private var liveTail = 0
 
     private var queue: [PasteOp] = []
     private var isPasting = false
+    /// True while text is still being typed/pasted into the Mac app.
+    var isBusy: Bool { isPasting || !queue.isEmpty }
     var restoreDelayMs: UInt64 = 120
 
     func enqueue(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         queue.append(PasteOp(backspaces: 0, wordBackspaces: 0, text: text))
+        processNextIfNeeded()
+    }
+
+    /// Each sync carries the complete desired text, so older queued syncs are obsolete.
+    func enqueueSync(_ text: String) {
+        queue.removeAll { $0.sync }
+        queue.append(PasteOp(backspaces: 0, wordBackspaces: 0, text: text, sync: true))
         processNextIfNeeded()
     }
 
@@ -62,7 +79,41 @@ final class PasteManager {
             dotsShown = false
             try? await Task.sleep(nanoseconds: 12_000_000)
         }
-        if op.clearDotsOnly { return }
+        if op.clearDotsOnly {
+            liveTail = 0
+            typed = []
+            return
+        }
+
+        if op.sync {
+            let target = Array(op.text)
+            var common = 0
+            while common < typed.count, common < target.count, typed[common] == target[common] { common += 1 }
+            let toDelete = typed.count - common
+            let suffix = String(target[common...])
+            Self.trace("sync typed=\(typed.count) target=\(target.count) keep=\(common) delete=\(toDelete) type=\(suffix.count)")
+            if toDelete > 0 {
+                await sendBackspaces(toDelete, optionHeld: false)
+                try? await Task.sleep(nanoseconds: 12_000_000)
+            }
+            if !suffix.isEmpty {
+                let pasteboard = NSPasteboard.general
+                let saved = snapshotPasteboard(pasteboard)
+                pasteboard.clearContents()
+                pasteboard.setString(suffix, forType: .string)
+                sendCmdV()
+                try? await Task.sleep(nanoseconds: restoreDelayMs * 1_000_000)
+                restorePasteboard(pasteboard, items: saved)
+            }
+            typed = target
+            return
+        }
+
+        var op = op
+        if !op.raw {
+            op = PasteOp(backspaces: min(op.backspaces, liveTail), wordBackspaces: op.wordBackspaces, text: op.text)
+            liveTail = 0
+        }
 
         if op.wordBackspaces > 0 {
             await sendBackspaces(op.wordBackspaces, optionHeld: true)
@@ -81,11 +132,21 @@ final class PasteManager {
         pasteboard.setString(textToPaste, forType: .string)
 
         sendCmdV()
-        if op.raw { dotsShown = true }
+        if op.raw {
+            dotsShown = true
+            liveTail += op.text.count
+        }
 
         try? await Task.sleep(nanoseconds: restoreDelayMs * 1_000_000)
 
         restorePasteboard(pasteboard, items: savedItems)
+    }
+
+    static func trace(_ line: String) {
+        guard let data = "\(Date()) [EXEC] \(line)\n".data(using: .utf8) else { return }
+        let url = URL(fileURLWithPath: "/tmp/pixmickey-live.log")
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(data); try? h.close() }
+        else { try? data.write(to: url) }
     }
 
     private func sendBackspaces(_ count: Int, optionHeld: Bool) async {
@@ -94,15 +155,17 @@ final class PasteManager {
         for i in 0..<count {
             if let down = CGEvent(keyboardEventSource: src, virtualKey: delKey, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: delKey, keyDown: false) {
-                if optionHeld {
-                    down.flags = .maskAlternate
-                    up.flags = .maskAlternate
-                }
+                // Always set flags explicitly: otherwise the event inherits any modifier that is
+                // physically held (e.g. Option from the hotkey) and Backspace becomes Option+Backspace,
+                // which deletes whole words/lines.
+                let flags: CGEventFlags = optionHeld ? .maskAlternate : []
+                down.flags = flags
+                up.flags = flags
                 down.post(tap: .cghidEventTap)
                 up.post(tap: .cghidEventTap)
             }
-            if optionHeld && i + 1 < count {
-                try? await Task.sleep(nanoseconds: 2_000_000)
+            if i + 1 < count {
+                try? await Task.sleep(nanoseconds: optionHeld ? 2_000_000 : 1_000_000)
             }
         }
     }

@@ -5,6 +5,7 @@ public enum SessionEvent: Equatable, Sendable {
     case hudHide
     case commitText(text: String, source: String)
     case replaceText(backspaces: Int, wordBackspaces: Int, text: String, raw: Bool = false)
+    case syncText(text: String)
     case showError(code: String, message: String)
 }
 
@@ -72,6 +73,14 @@ public struct SessionTracker: Sendable {
             lastSeq = seq
             liveText = text
             return [.hudUpdate(text: text, state: pixelState), .replaceText(backspaces: backspaces, wordBackspaces: wordBackspaces, text: text, raw: raw)]
+
+        case let .sync(id, seq, text):
+            guard id == activeSessionId, seq > lastSeq else {
+                return []
+            }
+            lastSeq = seq
+            liveText = text
+            return [.hudUpdate(text: text, state: pixelState), .syncText(text: text)]
 
         case let .remoteStart(id, _):
             beginSession(id: id)

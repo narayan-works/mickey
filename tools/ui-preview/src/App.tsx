@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import "./App.css";
+import { SlidersHorizontal } from "lucide-react";
+import LogoStudio from "./Logo";
+import MotionLab from "./MotionLab";
 import MacMenuBarLab from "./MacMenuBarLab";
 
 interface SimStage {
@@ -36,25 +39,62 @@ const VARIANTS: PhoneVariant[] = [
   {
     id: "phone1",
     className: "phone",
-    title: "Option 1 — Blue Aura + Red Mic",
-    subtitle: "#364CE4 line, text & aura · Red record button & rings",
+    title: "01 Blue aura",
+    subtitle: "#364CE4 aura · red mic",
     auraColor: "blue",
   },
   {
     id: "phone2",
     className: "phone phone-green",
-    title: "Option 2 — Dark + All Green (#42BD49)",
-    subtitle: "#1E2228 dark canvas · #42BD49 line, text, aura, button & rings",
+    title: "02 Dark green",
+    subtitle: "#1E2228 canvas · #42BD49 everything",
     auraColor: "green",
   },
   {
     id: "phone3",
     className: "phone phone-blue",
-    title: "Option 3 — All Blue (#364CE4)",
-    subtitle: "#364CE4 line, text, aura, button & rings",
+    title: "03 All blue",
+    subtitle: "#364CE4 everything",
     auraColor: "blue",
   },
 ];
+
+// A snapping slider: a recessed track, a round knob, labelled stops. "Normal" is marked with a bar.
+function StepSlider({ title, labels, value, onChange, barAt, head, sample }: { title: string; labels: string[]; value: number; onChange: (n: number) => void; barAt?: number; head?: string; sample?: string }) {
+  const n = labels.length;
+  const at = (i: number) => `calc(20px + (100% - 40px) * ${i / (n - 1)})`;
+  return (
+    <div className="step-slider">
+      {sample !== undefined && <div className="room-sample">{sample}</div>}
+      {head !== undefined && <div className="room-emoji">{head}</div>}
+      <div
+        className="room-track"
+        onPointerDown={(e) => {
+          const el = e.currentTarget;
+          const pick = (clientX: number) => {
+            const r = el.getBoundingClientRect();
+            const t = Math.max(0, Math.min(1, (clientX - r.left - 20) / (r.width - 40)));
+            onChange(Math.round(t * (n - 1)));
+          };
+          pick(e.clientX);
+          el.setPointerCapture(e.pointerId);
+          el.onpointermove = (ev) => pick(ev.clientX);
+          el.onpointerup = () => { el.onpointermove = null; el.onpointerup = null; };
+        }}
+      >
+        {labels.map((l, i) => (
+          <span key={l} className={`room-stop ${i === barAt ? "bar" : ""}`} style={{ left: at(i) }} />
+        ))}
+        <span className="room-thumb" style={{ left: at(value) }} />
+      </div>
+      <div className="room-labels">
+        {labels.map((l, i) => (
+          <button key={l} className={i === value ? "on" : ""} onClick={() => onChange(i)}>{l}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
   const [transcript, setTranscript] = useState(INITIAL_TEXT);
@@ -71,10 +111,31 @@ export default function App() {
   const [showBanner, setShowBanner] = useState(false);
   const [dotArmed, setDotArmed] = useState(false);
   const [showDisconnect, setShowDisconnect] = useState(false);
+  // "Room" sensitivity: 0 = quiet room (catches soft speech), 1 = loud room (ignores background noise)
+  const [roomStep, setRoomStep] = useState(0);
+  const [paceStep, setPaceStep] = useState(2);
+  const [roomOpenFor, setRoomOpenFor] = useState<string | null>(null);
+  const roomHold = useRef<number | null>(null);
+  const roomLongPressed = useRef(false);
+  const ROOM_STEPS = [
+    { label: "Quiet", emoji: "👂🤫", threshold: 0.15 },
+    { label: "Normal", emoji: "👂👍", threshold: 0.25 },
+    { label: "Loud", emoji: "👂📢", threshold: 0.4 },
+    { label: "Very loud", emoji: "👂📢📢", threshold: 0.55 },
+  ];
+  const PACE_STEPS = [
+    { label: "0.25x", pause: 0.9, sample: "I    talk    like    this." },
+    { label: "0.5x", pause: 0.55, sample: "I  talk  like  this." },
+    { label: "1x", pause: 0.3, sample: "I talk like this." },
+    { label: "1.5x", pause: 0.22, sample: "I\u2009talk\u2009like\u2009this." },
+    { label: "2x", pause: 0.16, sample: "Italklikethis." },
+  ];
+  const pauseSeconds = PACE_STEPS[paceStep].pause;        // how long a pause may last before a sentence is closed
+  const vadThreshold = ROOM_STEPS[roomStep].threshold;   // what the phone app would hand to the voice detector
   const [micActive, setMicActive] = useState(false);
   const [simActive, setSimActive] = useState(false);
   const [voiceLevel, setVoiceLevel] = useState(0);
-  const [activeTab, setActiveTab] = useState<"mobile" | "menubar" | "changes">("mobile");
+  const [activeTab, setActiveTab] = useState<"mobile" | "menubar" | "motion">("motion");
 
   // PIN sheet state (start open on the middle dark screen phone2)
   const [pinPhoneId, setPinPhoneId] = useState<string | null>("phone2");
@@ -82,6 +143,8 @@ export default function App() {
   const [pinTitle, setPinTitle] = useState("Connect to Mac");
   const [pinDigits, setPinDigits] = useState(["", "", "", ""]);
   const pinRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const [pinShake, setPinShake] = useState(false);
+  const MAC_PIN = "4827";   // the PIN the Mac shows (matches the menu bar popup mock)
 
   // Audio + Speech refs
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -95,55 +158,61 @@ export default function App() {
 
   const anyRecording = Object.values(recordingMap).some(Boolean);
   // Same rules as the Android app: banner > dictating > idle (app name, grey)
-  const targetLabel = !connected
-    ? "Not connected"
+  // label = [pre][app name][post]; when only pre/post change, the app name stays put
+  type TParts = { pre: string; core: string; post: string };
+  const targetParts: TParts = !connected
+    ? { pre: "", core: "Not connected", post: "" }
     : showBanner
-      ? (targetFocused ? "Connected to Mac" : "Connected · no textbox")
+      ? { pre: "", core: targetFocused ? "Connected to Mac" : "Connected · no textbox", post: "" }
       : anyRecording
-        ? (targetFocused ? `dictating in ${targetApp}…` : "no textbox")
-        : (targetApp || "ready");
+        ? (targetFocused ? { pre: "dictating in ", core: targetApp, post: "…" } : { pre: "", core: "no textbox", post: "" })
+        : { pre: "", core: targetApp || "ready", post: "" };
+  const targetLabel = targetParts.pre + targetParts.core + targetParts.post;
   const targetTone = !connected
     ? "error"
     : showBanner || anyRecording
       ? (targetFocused ? "focused" : "error")
       : "idle";
 
+  const shownPartsRef = useRef<TParts>({ pre: "", core: "grokbot", post: "" });
   useEffect(() => {
     if (targetTimerRef.current) {
       clearTimeout(targetTimerRef.current);
       targetTimerRef.current = null;
     }
-    const from = displayTargetRef.current;
-    const to = targetLabel;
-    if (from === to) return;
-
-    let prefixLen = 0;
-    while (prefixLen < from.length && prefixLen < to.length && from[prefixLen] === to[prefixLen]) {
-      prefixLen++;
-    }
-
+    const to = targetParts;
+    const from = shownPartsRef.current;
+    if (from.pre === to.pre && from.core === to.core && from.post === to.post) return;
+    const lcp = (a: string, b: string) => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };
+    const show = (p: TParts) => {
+      shownPartsRef.current = p;
+      displayTargetRef.current = p.pre + p.core + p.post;
+      setDisplayTargetLabel(displayTargetRef.current);
+    };
     let cur = from;
-    const stepErase = () => {
-      if (cur.length > prefixLen) {
-        cur = cur.slice(0, -1);
-        displayTargetRef.current = cur;
-        setDisplayTargetLabel(cur);
-        targetTimerRef.current = window.setTimeout(stepErase, 28 + Math.random() * 20);
+    const steps: Array<() => boolean> = [];  // each returns true if it did something
+    const sameCore = from.core === to.core;
+    let phase = 0;
+    const tick = () => {
+      let delay = 30 + Math.random() * 20;
+      if (sameCore) {
+        // only the words around the app name change
+        if (cur.post.length > lcp(cur.post, to.post)) { cur = { ...cur, post: cur.post.slice(0, -1) }; }
+        else if (cur.pre.length > lcp(cur.pre, to.pre)) { cur = { ...cur, pre: cur.pre.slice(0, -1) }; }
+        else if (cur.pre.length < to.pre.length) { cur = { ...cur, pre: to.pre.slice(0, cur.pre.length + 1) }; delay = 40 + Math.random() * 26; }
+        else if (cur.post.length < to.post.length) { cur = { ...cur, post: to.post.slice(0, cur.post.length + 1) }; delay = 40 + Math.random() * 26; }
+        else { targetTimerRef.current = null; return; }
       } else {
-        targetTimerRef.current = window.setTimeout(stepType, 90);
+        const fromT = cur.pre + cur.core + cur.post, toT = to.pre + to.core + to.post;
+        const keep = lcp(fromT, toT);
+        if (phase === 0 && fromT.length > keep) { cur = { pre: "", core: fromT.slice(0, -1), post: "" }; }
+        else if (fromT.length < toT.length) { phase = 1; cur = { pre: "", core: toT.slice(0, fromT.length + 1), post: "" }; delay = 40 + Math.random() * 26; }
+        else { show(to); targetTimerRef.current = null; return; }
       }
+      show(cur);
+      targetTimerRef.current = window.setTimeout(tick, delay);
     };
-    const stepType = () => {
-      if (cur.length < to.length) {
-        cur = to.slice(0, cur.length + 1);
-        displayTargetRef.current = cur;
-        setDisplayTargetLabel(cur);
-        targetTimerRef.current = window.setTimeout(stepType, 36 + Math.random() * 26);
-      } else {
-        targetTimerRef.current = null;
-      }
-    };
-    stepErase();
+    tick();
 
     return () => {
       if (targetTimerRef.current) {
@@ -420,6 +489,18 @@ export default function App() {
     if (clean && idx < 3) {
       pinRefs.current[idx + 1]?.focus();
     }
+    if (next.every((d) => d.length === 1) && next.join("") !== MAC_PIN) {
+      // wrong PIN: one hard jitter of all the digits, then back to blank
+      setTimeout(() => {
+        setPinShake(true);
+        setTimeout(() => {
+          setPinShake(false);
+          setPinDigits(["", "", "", ""]);
+          pinRefs.current[0]?.focus();
+        }, 520);
+      }, 120);
+      return;
+    }
     if (next.every((d) => d.length === 1)) {
       setTimeout(() => {
         setPinConnecting(true);
@@ -484,8 +565,8 @@ export default function App() {
     <div className="page-root">
       <div className="toolbar">
         <div className="toolbar-title">
-          <h1>PixMickey — Airy UI Exploration</h1>
-          <span>Click any element to inspect with Scootch, or test live mic breathing &amp; PIN pairing.</span>
+          <h1>Mickey</h1>
+          <span>Airy UI exploration</span>
         </div>
         <div className="toolbar-actions">
           <div className="tab-pills">
@@ -499,20 +580,23 @@ export default function App() {
               className={`tab-pill ${activeTab === "menubar" ? "active" : ""}`}
               onClick={() => setActiveTab("menubar")}
             >
-              Mac Menu Bar Icon
+              Icon
             </button>
             <button
-              className={`tab-pill ${activeTab === "changes" ? "active" : ""}`}
-              onClick={() => setActiveTab("changes")}
+              className={`tab-pill ${activeTab === "motion" ? "active" : ""}`}
+              onClick={() => setActiveTab("motion")}
             >
-              Android changes
+              Motion
             </button>
           </div>
+        </div>
+        {activeTab === "mobile" && (
+        <div className="toolbar-controls">
           <button className="pill-btn primary" onClick={toggleMic}>
-            {micActive ? "Stop Mac Mic" : "Use Mac Mic Breathing"}
+            {micActive ? "Stop mic" : "Live mic"}
           </button>
           <button className="pill-btn" onClick={toggleSim}>
-            {simActive ? "Stop Simulation" : "Simulate Live + Fix"}
+            {simActive ? "Stop" : "Simulate"}
           </button>
           <button
             className={`pill-btn ${targetApp === "grokbot" && targetFocused ? "active" : ""}`}
@@ -530,24 +614,25 @@ export default function App() {
             className={`pill-btn ${!targetFocused ? "active" : ""}`}
             onClick={() => setTargetFocused(false)}
           >
-            no textbox
+            none
           </button>
           <button className="pill-btn" onClick={pressReturnOnMac}>
-            Return on Mac (clear)
+            Clear
           </button>
           <button
             className={`pill-btn ${pinPhoneId ? "active" : ""}`}
             onClick={() => (pinPhoneId ? setPinPhoneId(null) : openPinSheet("phone2"))}
           >
-            PIN Sheet
+            PIN
           </button>
         </div>
+        )}
       </div>
 
-      {activeTab === "menubar" ? (
-        <MacMenuBarLab voiceLevel={voiceLevel} />
-      ) : activeTab === "changes" ? (
-        <ChangesList />
+      {activeTab === "motion" ? (
+        <MotionLab voiceLevel={voiceLevel} />
+      ) : activeTab === "menubar" ? (
+        <LogoStudio />
       ) : (
         <div className="grid">
         {VARIANTS.map((v) => {
@@ -564,9 +649,30 @@ export default function App() {
                   )}
                   <span
                     className={`status-dot ${!connected ? "is-error" : ""}`}
-                    onClick={() => handleDotClick(v.id)}
+                    onClick={() => {
+                      if (roomLongPressed.current) { roomLongPressed.current = false; return; }
+                      handleDotClick(v.id);
+                    }}
+                    onPointerDown={() => {
+                      roomLongPressed.current = false;
+                      roomHold.current = window.setTimeout(() => {
+                        roomLongPressed.current = true;
+                        setRoomOpenFor(v.id);
+                      }, 450);
+                    }}
+                    onPointerUp={() => { if (roomHold.current) clearTimeout(roomHold.current); }}
+                    onPointerLeave={() => { if (roomHold.current) clearTimeout(roomHold.current); }}
                   />
                 </div>
+                {roomOpenFor === v.id && (
+                  <div className="room-scrim" onClick={() => setRoomOpenFor(null)} />
+                )}
+                {roomOpenFor === v.id && (
+                  <div className="room-panel" onPointerDown={(e) => e.stopPropagation()}>
+                    <StepSlider title="" labels={ROOM_STEPS.map((r) => r.label)} value={roomStep} onChange={setRoomStep} barAt={1} head={ROOM_STEPS[roomStep].emoji} />
+                    <StepSlider title="" labels={PACE_STEPS.map((r) => r.label)} value={paceStep} onChange={setPaceStep} barAt={2} sample={PACE_STEPS[paceStep].sample} />
+                  </div>
+                )}
                 <div className="transcript-shell">
                   <div className="transcript-area" ref={(el) => { txtRefs.current[v.id] = el; }}>
                     <div className="transcript-spacer" />
@@ -598,6 +704,13 @@ export default function App() {
                 </div>
                 <div className="rec-wrap">
                   <button
+                    className={`noise-btn ${roomOpenFor === v.id ? "on" : ""}`}
+                    aria-label="Background noise"
+                    onClick={() => setRoomOpenFor(roomOpenFor === v.id ? null : v.id)}
+                  >
+                    <SlidersHorizontal size={21} strokeWidth={1.75} />
+                  </button>
+                  <button
                     className="rec-btn"
                     aria-label="Toggle dictation"
                     onClick={() => {
@@ -623,7 +736,7 @@ export default function App() {
                   <div className="pin-title">{pinTitle}</div>
                   <div className="pin-body">
                     <div className="pin-sub">Enter the 4-digit PIN on your Mac</div>
-                    <div className="pin-boxes">
+                    <div className={`pin-boxes ${pinShake ? "is-shaking" : ""}`}>
                       {pinDigits.map((d, idx) => (
                         <input
                           key={idx}
@@ -658,66 +771,3 @@ export default function App() {
   );
 }
 
-
-const CHANGES: { area: string; items: string[] }[] = [
-  {
-    area: "Status dot (top right)",
-    items: [
-      "Green whenever the phone is connected and paired. Before, it also needed a text box to be focused on the Mac, so it often stayed grey while connected.",
-      "Grey only when not connected.",
-    ],
-  },
-  {
-    area: "Dot taps while connected",
-    items: [
-      "1st tap: the label shows \"Connected to Mac\" for about 1.8 seconds.",
-      "2nd tap (within 4 seconds): a Disconnect button appears left of the dot for 5 seconds.",
-      "Tapping Disconnect unpairs the phone: the dot goes grey and the screen shows \"Not connected\". Typing the Mac's PIN again pairs it back; no Connect click on the Mac.",
-      "When not connected, tapping the dot still opens the PIN sheet.",
-    ],
-  },
-  {
-    area: "Label under the divider",
-    items: [
-      "Idle (not dictating): just the app name, in grey, e.g. \"antigravity ide\". The old \"ready\" text is only a fallback when the Mac hasn't sent an app name yet.",
-      "Dictating in a text box: \"dictating in <app>...\" in green (was \"typing in <app>...\").",
-      "Dictating with no text box focused: \"no textbox\".",
-      "\"Connected to Mac\" / \"Connected · no textbox\" banner after the first dot tap.",
-    ],
-  },
-  {
-    area: "Transcript text",
-    items: [
-      "Pressing Return on the Mac (message sent) clears the transcript on the phone, so the next dictation starts fresh. Use the \"Return on Mac (clear)\" button above.",
-      "Deleting text on the Mac does not clear the phone yet.",
-      "Blinking green cursor while recording is unchanged. A \"...\" marker for raw text was tried on the phone and removed: it will live in the Mac text field instead.",
-    ],
-  },
-  {
-    area: "How to try it in this preview",
-    items: [
-      "Mobile UI tab: tap the dot once, then again for Disconnect.",
-      "Use the grokbot / antigravity / no textbox buttons, then press \"Simulate Live + Fix\" or the red mic to see idle vs dictating labels.",
-      "This is a mock. The real phone app only changes after it is rebuilt and installed.",
-    ],
-  },
-];
-
-function ChangesList() {
-  return (
-    <div className="changes-wrap">
-      <h2>Android app changes</h2>
-      <p className="changes-sub">UI and interaction changes made to the phone app, compared with the previous build.</p>
-      {CHANGES.map((c) => (
-        <section className="changes-card" key={c.area}>
-          <h3>{c.area}</h3>
-          <ul>
-            {c.items.map((it, i) => (
-              <li key={i}>{it}</li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
-}

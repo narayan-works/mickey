@@ -421,22 +421,12 @@ class PixMickeyService : Service() {
             val chunker = VadChunker(
                 context = this,
                 parakeetEngine = parakeetEngine,
+                threshold = com.pixmickey.phone.speech.SpeechSettings.vadThreshold(this),
+                minSilence = com.pixmickey.phone.speech.SpeechSettings.minSilenceSeconds(this),
                 onSegmentDecoded = { text, ms ->
                     log("VAD", "Chunk (${ms}ms): \"$text\"")
                     if (activeSessionId == sessionId) {
-                        val wbs = if (useZipformerLive) zipformerEngine.consumeEmittedWordsAndResetStream() else 0
-                        val seq = seqCounter.incrementAndGet()
-                        committedSessionText = if (committedSessionText.isEmpty()) text else "$committedSessionText $text"
-                        _uiState.update { it.copy(liveText = committedSessionText) }
-                        sendToMac(
-                            PixelMessages.replaceLast(
-                                id = sessionId,
-                                seq = seq,
-                                backspaces = 0,
-                                text = "$text ",
-                                wordBackspaces = wbs
-                            )
-                        )
+                        onChunkDecoded(sessionId, text, useZipformerLive)
                     }
                 }
             ).also { it.start(serviceScope) }
@@ -452,15 +442,7 @@ class PixMickeyService : Service() {
                     if (useZipformerLive) {
                         val res = zipformerEngine.feed(chunk)
                         if (res != null && activeSessionId == sessionId) {
-                            val (delta, fullLive) = res
-                            val seq = seqCounter.incrementAndGet()
-                            val combined = if (committedSessionText.isEmpty()) fullLive else "$committedSessionText $fullLive"
-                            _uiState.update { it.copy(liveText = combined) }
-                            if (!delta.isNullOrEmpty()) {
-                                sendToMac(PixelMessages.replaceLast(sessionId, seq, backspaces = 0, text = delta, raw = true))
-                            } else {
-                                sendToMac(PixelMessages.partial(sessionId, seq, fullLive))
-                            }
+                            onLiveText(sessionId, res.second)
                         }
                     }
                 }
@@ -500,23 +482,28 @@ class PixMickeyService : Service() {
         audioTee?.stop()
         audioTee = null
         resetVoiceMetrics()
-        zipformerEngine.stopStream()
         recognizer?.cancel()
         recognizer = null
 
         val t0 = System.currentTimeMillis()
+        // Keep the live stream alive until the last chunks are decoded: each chunk callback needs
+        // its emitted-char count to erase the raw live words before typing the cleaned text.
         val parakeetText = vadChunker?.finish().orEmpty()
         vadChunker = null
+        zipformerEngine.stopStream()
         val finishMs = System.currentTimeMillis() - t0
         log("PKT", "Finalized in ${finishMs}ms: \"$parakeetText\"")
 
         if (activeSessionId != sessionId) return
 
-        val seq = seqCounter.incrementAndGet()
+        synchronized(this) {
+            liveTail = ""
+            if (parakeetText.isNotBlank()) pushSync(sessionId)
+        }
         if (parakeetText.isBlank() && latestPartialText.isNotBlank()) {
-            sendToMac(PixelMessages.commit(sessionId, seq, latestPartialText, "mlkit_fallback", final = true))
+            sendSeq { seq -> PixelMessages.commit(sessionId, seq, latestPartialText, "mlkit_fallback", final = true) }
         } else {
-            sendToMac(PixelMessages.commit(sessionId, seq, "", "parakeet", final = true))
+            sendSeq { seq -> PixelMessages.commit(sessionId, seq, "", "parakeet", final = true) }
         }
         sendToMac(PixelMessages.status(PixelState.IDLE, currentMode))
 
@@ -577,11 +564,49 @@ class PixMickeyService : Service() {
         audioTee = null
         resetVoiceMetrics()
         zipformerEngine.stopStream()
+        liveTail = ""
         vadChunker?.cancel()
         vadChunker = null
         recognizer?.cancel()
         recognizer = null
         releaseWakeLock()
+    }
+
+    private var liveTail: String = ""
+
+    /** Cleaned Parakeet chunk: becomes permanent text, and the raw live tail is dropped. */
+    @Synchronized
+    private fun onChunkDecoded(sessionId: String, text: String, usedZipformer: Boolean) {
+        if (activeSessionId != sessionId) return
+        if (usedZipformer) zipformerEngine.consumeEmittedCharsAndResetStream()
+        committedSessionText = if (committedSessionText.isEmpty()) text else "$committedSessionText $text"
+        liveTail = ""
+        pushSync(sessionId)
+    }
+
+    /** Raw live Zipformer text for the part not yet covered by a cleaned chunk. */
+    @Synchronized
+    private fun onLiveText(sessionId: String, text: String) {
+        if (activeSessionId != sessionId) return
+        liveTail = text
+        pushSync(sessionId)
+    }
+
+    /** Sends the whole desired text (same string the phone shows); the Mac diffs and fixes itself. */
+    private fun pushSync(sessionId: String) {
+        val target = when {
+            committedSessionText.isEmpty() -> liveTail
+            liveTail.isEmpty() -> "$committedSessionText "
+            else -> "$committedSessionText $liveTail"
+        }
+        _uiState.update { it.copy(liveText = target.trimEnd()) }
+        sendSeq { seq -> PixelMessages.sync(sessionId, seq, target) }
+    }
+
+    /** Assigns the seq number and enqueues the frame atomically, so frames reach the Mac in seq order. */
+    @Synchronized
+    private fun sendSeq(build: (Int) -> String) {
+        sendToMac(build(seqCounter.incrementAndGet()))
     }
 
     private fun sendToMac(json: String) {
@@ -628,7 +653,7 @@ class PixMickeyService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("PixMickey")
+            .setContentTitle("Mickey")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(openIntent)

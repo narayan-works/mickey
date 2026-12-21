@@ -16,7 +16,7 @@ class NsdAdvertiser(
 
     fun start(port: Int = 8765) {
         stop()
-        val serviceName = "PixMickey-${Build.MODEL.replace(" ", "-")}"
+        val serviceName = "Mickey-${Build.MODEL.replace(" ", "-")}"
         val info = NsdServiceInfo().apply {
             this.serviceName = serviceName
             this.serviceType = "_pixmickey._tcp."

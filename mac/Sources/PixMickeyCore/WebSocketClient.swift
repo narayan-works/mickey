@@ -10,7 +10,7 @@ public enum ConnectionStatus: Equatable, Sendable {
         switch self {
         case .disconnected: return "Disconnected"
         case .connecting(let target): return "Connecting to \(target)..."
-        case .connected(let target): return "Connected (\(target))"
+        case .connected(let target): return "Connected to \(target)"
         case .failed(let reason): return "Error: \(reason)"
         }
     }
@@ -93,11 +93,12 @@ public final class PixelWebSocketClient: NSObject, URLSessionWebSocketDelegate, 
     public var onStatusChanged: (@Sendable (ConnectionStatus) -> Void)?
     public var onTextReceived: (@Sendable (String) -> Void)?
 
-    public func connect(host: String, port: UInt16 = 8765) {
+    public func connect(host: String, port: UInt16 = 8765, displayName: String? = nil) {
         disconnect()
-        let label = "\(host):\(port)"
+        let address = "\(host):\(port)"
+        let label = displayName ?? address
         guard let url = URL(string: "ws://\(host):\(port)") else {
-            onStatusChanged?(.failed("Invalid URL for \(label)"))
+            onStatusChanged?(.failed("Invalid URL for \(address)"))
             return
         }
         targetLabel = label

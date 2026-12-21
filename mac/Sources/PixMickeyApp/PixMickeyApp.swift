@@ -18,10 +18,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let controller = AppController()
     private var debugWindow: NSWindow?
+    private var iconAnimator: StatusIconAnimator?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        updateStatusIcon()
+        if let button = statusItem.button {
+            iconAnimator = StatusIconAnimator(button: button, controller: controller)
+        }
 
         controller.start { [weak self] in
             self?.rebuildMenu()
@@ -30,11 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
     }
 
-    private func updateStatusIcon() {
-        guard let button = statusItem.button else { return }
-        let symbol = controller.connectionStatus.isConnected ? "mic.fill" : "mic.slash"
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "PixMickey")
-    }
+    private func updateStatusIcon() {}  // the animator reads controller state itself
 
     private func rebuildMenu() {
         let menu = NSMenu()
@@ -64,17 +63,93 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(item)
         }
 
+        let shortcutItem = NSMenuItem(title: "Shortcut: \(controller.shortcutLabel)", action: #selector(changeShortcut), keyEquivalent: "")
+        shortcutItem.target = self
+        menu.addItem(shortcutItem)
+
         menu.addItem(.separator())
 
         let debugItem = NSMenuItem(title: "Open Debug Inspector...", action: #selector(openDebugWindow), keyEquivalent: "d")
         debugItem.target = self
         menu.addItem(debugItem)
 
-        let quitItem = NSMenuItem(title: "Quit PixMickey", action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Quit Mickey", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
         statusItem.menu = menu
+    }
+
+    private var recorderPanel: NSPanel?
+    private var recorderMonitor: Any?
+    private var recorderHint: NSTextField?
+
+    private static let keyNames: [UInt16: String] = [
+        49: "Space", 36: "↩", 48: "⇥", 51: "⌫", 123: "←", 124: "→", 125: "↓", 126: "↑",
+        122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8",
+        101: "F9", 109: "F10", 103: "F11", 111: "F12"
+    ]
+
+    @objc private func changeShortcut() {
+        guard recorderPanel == nil else { recorderPanel?.makeKeyAndOrderFront(nil); return }
+        controller.setShortcutRecording(true)
+
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 120),
+                            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        panel.title = "Change shortcut"
+        panel.isReleasedWhenClosed = false
+        panel.level = .floating
+        let title = NSTextField(labelWithString: "Press the new shortcut")
+        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        title.alignment = .center
+        title.frame = NSRect(x: 0, y: 68, width: 340, height: 22)
+        let hint = NSTextField(labelWithString: "Current: \(controller.shortcutLabel)   ·   Esc to cancel")
+        hint.font = .systemFont(ofSize: 12)
+        hint.textColor = .secondaryLabelColor
+        hint.alignment = .center
+        hint.frame = NSRect(x: 0, y: 40, width: 340, height: 18)
+        panel.contentView?.addSubview(title)
+        panel.contentView?.addSubview(hint)
+        recorderHint = hint
+        recorderPanel = panel
+        panel.center()
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finishShortcutRecording() }
+        }
+
+        recorderMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            if event.keyCode == 53 { self.finishShortcutRecording(); return nil }   // Esc
+            let m = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            guard !m.isEmpty else {
+                self.recorderHint?.stringValue = "Include at least one of  ⌃ ⌥ ⇧ ⌘"
+                return nil
+            }
+            var flags: CGEventFlags = []
+            if m.contains(.command) { flags.insert(.maskCommand) }
+            if m.contains(.control) { flags.insert(.maskControl) }
+            if m.contains(.option) { flags.insert(.maskAlternate) }
+            if m.contains(.shift) { flags.insert(.maskShift) }
+            let name = Self.keyNames[event.keyCode]
+                ?? (event.charactersIgnoringModifiers?.uppercased() ?? "Key \(event.keyCode)")
+            self.controller.applyShortcut(.init(keyCode: Int64(event.keyCode), modifiers: flags.rawValue, key: name))
+            self.finishShortcutRecording()
+            self.rebuildMenu()
+            return nil
+        }
+    }
+
+    private func finishShortcutRecording() {
+        if let monitor = recorderMonitor { NSEvent.removeMonitor(monitor) }
+        recorderMonitor = nil
+        controller.setShortcutRecording(false)
+        let panel = recorderPanel
+        recorderPanel = nil
+        recorderHint = nil
+        panel?.close()
     }
 
     @objc private func newPairingPin() {
@@ -108,7 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if debugWindow == nil {
             let hosting = NSHostingController(rootView: DebugInspectorView(controller: controller))
             let window = NSWindow(contentViewController: hosting)
-            window.title = "PixMickey Debug Inspector"
+            window.title = "Mickey Debug Inspector"
             window.setContentSize(NSSize(width: 680, height: 500))
             window.isReleasedWhenClosed = false
             debugWindow = window

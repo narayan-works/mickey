@@ -29,13 +29,15 @@ final class AppController {
     var lastError: String?
     var logs: [LogEntry] = []
     var lastLatencySummary: String = "—"
+    /// True once this dictation actually typed something into a text box (drives the menu bar loader).
+    @ObservationIgnored var sessionTyped = false
 
     let hudState: HudState
 
     @ObservationIgnored private let wsClient = PixelWebSocketClient()
     @ObservationIgnored private let bonjour = BonjourDiscovery()
     @ObservationIgnored private let hotkeyManager = HotkeyManager()
-    @ObservationIgnored private let pasteManager = PasteManager()
+    @ObservationIgnored let pasteManager = PasteManager()
     @ObservationIgnored private let hudController: HudPanelController
     @ObservationIgnored private var tracker = SessionTracker()
 
@@ -47,7 +49,7 @@ final class AppController {
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var axPollTask: Task<Void, Never>?
     @ObservationIgnored private var focusPollTask: Task<Void, Never>?
-    @ObservationIgnored private var lastSentTarget: FocusTarget?
+    @ObservationIgnored var lastSentTarget: FocusTarget?
 
     init() {
         let state = HudState()
@@ -55,6 +57,15 @@ final class AppController {
         self.hudController = HudPanelController(hudState: state)
         self.hotkeyManager.triggerType = self.triggerType
         setupCallbacks()
+    }
+
+    /// True from the moment dictation is started (hold or toggle) until the Pixel finishes.
+    var dictationActive: Bool { tracker.activeSessionId != nil }
+    var shortcutLabel: String { hotkeyManager.shortcut.label }
+    func setShortcutRecording(_ on: Bool) { hotkeyManager.isRecording = on }
+    func applyShortcut(_ shortcut: HotkeyManager.Shortcut) {
+        hotkeyManager.shortcut = shortcut
+        onStateUpdated?()
     }
 
     func start(onStateUpdated: @escaping () -> Void) {
@@ -142,7 +153,11 @@ final class AppController {
         userDisconnected = false
         reconnectTask?.cancel()
         log("SYS", "Connecting to Bonjour service \(pixel.name) (\(pixel.host):\(pixel.port))")
-        wsClient.connect(host: pixel.host, port: UInt16(pixel.port))
+        // Bonjour name is "Mickey-<Build.MODEL with dashes>", e.g. "Mickey-Pixel-9-Pro-XL" -> "Pixel 9 Pro XL".
+        var model = pixel.name
+        if model.hasPrefix("Mickey-") { model.removeFirst("Mickey-".count) }
+        model = model.replacingOccurrences(of: "-", with: " ")
+        wsClient.connect(host: pixel.host, port: UInt16(pixel.port), displayName: model.isEmpty ? nil : model)
     }
 
     func disconnect() {
@@ -168,7 +183,7 @@ final class AppController {
             return
         }
         if let sessionId = tracker.activeSessionId {
-            // If a Pixel-triggered session is active, pressing Option+Space stops it.
+            // If a Pixel-triggered session is active, pressing Option+M stops it.
             endDictation()
             _ = sessionId
             return
@@ -179,6 +194,7 @@ final class AppController {
         sessionStartTime = Date()
         firstPartialTime = nil
         stopTime = nil
+        sessionTyped = false
 
         hudState.mode = selectedMode
         hudState.pixelState = .listening
@@ -291,11 +307,13 @@ final class AppController {
                     self.tracker.cancelSession()
                     self.pasteManager.clearDots()
                     self.hudController.hide()
+                    self.hudState.pixelState = .idle
                     self.scheduleReconnectIfNeeded()
                 } else if case .disconnected = status {
                     self.tracker.cancelSession()
                     self.pasteManager.clearDots()
                     self.hudController.hide()
+                    self.hudState.pixelState = .idle
                     self.scheduleReconnectIfNeeded()
                 }
                 self.log("WS", status.label)
@@ -331,6 +349,7 @@ final class AppController {
                 case .hudHide:
                     hudController.hide()
                     pasteManager.clearDots()
+                    hudState.pixelState = .idle          // dictation is over: stop the menu bar loader
 
                 case let .commitText(text, source):
                     if let stop = stopTime {
@@ -338,11 +357,18 @@ final class AppController {
                         lastLatencySummary = "Commit (\(source)): \(ms) ms after stop"
                     }
                     log("PASTE", "[\(source)] \(text)")
+                    if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { sessionTyped = true }
                     pasteManager.enqueue(text)
 
                 case let .replaceText(backspaces, wordBackspaces, text, raw):
                     log("LIVE", "bs=\(backspaces) wbs=\(wordBackspaces) raw=\(raw) +\(text)")
+                    if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { sessionTyped = true }
                     pasteManager.enqueueReplace(backspaces: backspaces, wordBackspaces: wordBackspaces, text: text, raw: raw)
+
+                case let .syncText(text):
+                    log("LIVE", "sync -> \(text)")
+                    if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { sessionTyped = true }
+                    pasteManager.enqueueSync(text)
 
                 case let .showError(code, message):
                     lastError = "\(code): \(message)"
@@ -356,6 +382,16 @@ final class AppController {
     }
 
     private func log(_ direction: String, _ message: String) {
+        if direction == "LIVE" || direction == "PASTE" || direction == "ERR" {
+            if let data = "\(Date()) [\(direction)] \(message)\n".data(using: .utf8) {
+                let url = URL(fileURLWithPath: "/tmp/pixmickey-live.log")
+                if let h = try? FileHandle(forWritingTo: url) {
+                    h.seekToEndOfFile(); h.write(data); try? h.close()
+                } else {
+                    try? data.write(to: url)
+                }
+            }
+        }
         logs.append(LogEntry(timestamp: Date(), direction: direction, message: message))
         if logs.count > 250 {
             logs.removeFirst(logs.count - 250)

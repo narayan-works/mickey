@@ -18,6 +18,7 @@ class StreamingZipformerEngine(private val context: Context) {
     private var activeStream: OnlineStream? = null
     private var lastText: String = ""
     private var emittedWords: Int = 0
+    private var emittedChars: Int = 0
 
     suspend fun ensureLoaded(): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -53,6 +54,7 @@ class StreamingZipformerEngine(private val context: Context) {
         activeStream = rec.createStream("")
         lastText = ""
         emittedWords = 0
+        emittedChars = 0
     }
 
     /**
@@ -76,16 +78,19 @@ class StreamingZipformerEngine(private val context: Context) {
         val stableCount = words.size - 1
         var delta: String? = null
         if (stableCount > emittedWords) {
-            delta = words.subList(emittedWords, stableCount).joinToString(" ") + " "
+            val d = words.subList(emittedWords, stableCount).joinToString(" ") + " "
+            delta = d
             emittedWords = stableCount
+            emittedChars += d.length
         }
         return delta to formatted
     }
 
     @Synchronized
-    fun consumeEmittedWordsAndResetStream(): Int {
-        val count = emittedWords
+    fun consumeEmittedCharsAndResetStream(): Int {
+        val count = emittedChars
         emittedWords = 0
+        emittedChars = 0
         lastText = ""
         val rec = recognizer
         val stream = activeStream
@@ -101,6 +106,7 @@ class StreamingZipformerEngine(private val context: Context) {
         activeStream = null
         lastText = ""
         emittedWords = 0
+        emittedChars = 0
     }
 
     fun release() {
