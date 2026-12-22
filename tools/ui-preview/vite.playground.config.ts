@@ -7,5 +7,5 @@ export default defineConfig({
   base: "./",
   publicDir: false,
   plugins: [react()],
-  build: { outDir: "../../../../interactions/site/mickey/docs/playground/app", emptyOutDir: true },
+  build: { outDir: "../../../../interactions/dev-tools/public/mickey/docs/playground/app", emptyOutDir: true },
 });
