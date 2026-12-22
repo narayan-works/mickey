@@ -3,9 +3,11 @@ import Foundation
 public enum SessionEvent: Equatable, Sendable {
     case hudUpdate(text: String, state: PixelState)
     case hudHide
+    case processing(Bool)
+    case speaking(Bool)
     case commitText(text: String, source: String)
     case replaceText(backspaces: Int, wordBackspaces: Int, text: String, raw: Bool = false)
-    case syncText(text: String)
+    case syncText(text: String, isFinal: Bool = false)
     case showError(code: String, message: String)
 }
 
@@ -74,13 +76,19 @@ public struct SessionTracker: Sendable {
             liveText = text
             return [.hudUpdate(text: text, state: pixelState), .replaceText(backspaces: backspaces, wordBackspaces: wordBackspaces, text: text, raw: raw)]
 
-        case let .sync(id, seq, text):
+        case let .sync(id, seq, text, isFinal):
             guard id == activeSessionId, seq > lastSeq else {
                 return []
             }
             lastSeq = seq
             liveText = text
-            return [.hudUpdate(text: text, state: pixelState), .syncText(text: text)]
+            return [.hudUpdate(text: text, state: pixelState), .syncText(text: text, isFinal: isFinal)]
+
+        case let .processing(id, active):
+            return id == activeSessionId ? [.processing(active)] : []
+
+        case let .speech(id, active):
+            return id == activeSessionId ? [.speaking(active)] : []
 
         case let .remoteStart(id, _):
             beginSession(id: id)

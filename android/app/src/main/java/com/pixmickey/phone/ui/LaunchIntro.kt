@@ -207,8 +207,8 @@ fun LaunchIntro(onFinished: () -> Unit) {
                 style = Stroke((w * u).toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }
-        // "Mickey" comes in as the loader turns into the tick
-        val wordP = ((t - (LISTEN_END + T_BEND + LOAD + 0.35)) / 0.6).coerceIn(0.0, 1.0)
+        // "Mickey" starts the moment the loader starts turning into the tick
+        val wordP = ((t - (LISTEN_END + T_BEND + LOAD)) / 0.6).coerceIn(0.0, 1.0)
         val wordE = (1 - (1 - wordP) * (1 - wordP)).toFloat()
         Text(
             text = "Mickey",

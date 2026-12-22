@@ -16,7 +16,11 @@ class VadChunker(
     private val parakeetEngine: ParakeetEngine,
     private val threshold: Float = 0.15f,
     private val minSilence: Float = 0.30f,
-    private val onSegmentDecoded: (String, Long) -> Unit
+    private val onSegmentDecoded: (String, Long) -> Unit,
+    /** true when a finished segment starts being transcribed, false when none are left. */
+    private val onProcessing: (Boolean) -> Unit = {},
+    /** The voice detector started or stopped hearing speech. */
+    private val onSpeaking: (Boolean) -> Unit = {}
 ) {
     companion object {
         private const val WINDOW_SIZE = 512
@@ -27,6 +31,8 @@ class VadChunker(
     private var workerJob: Job? = null
     private val pending = FloatArray(WINDOW_SIZE)
     private var pendingCount = 0
+    private var speaking = false
+    private val inFlight = java.util.concurrent.atomic.AtomicInteger(0)
     private val decodedChunks = mutableListOf<String>()
 
     fun start(scope: CoroutineScope) {
@@ -49,6 +55,8 @@ class VadChunker(
         vad = Vad(assetManager = context.assets, config = vadConfig)
         pendingCount = 0
         decodedChunks.clear()
+        inFlight.set(0)
+        speaking = false
 
         val ch = Channel<FloatArray>(Channel.UNLIMITED)
         channel = ch
@@ -63,6 +71,8 @@ class VadChunker(
                     }
                     onSegmentDecoded(text, ms)
                 }
+                // After the text has been sent, so the Mac gets the words first.
+                if (inFlight.decrementAndGet() == 0) onProcessing(false)
             }
         }
     }
@@ -80,6 +90,12 @@ class VadChunker(
             if (pendingCount == WINDOW_SIZE) {
                 v.acceptWaveform(pending)
                 pendingCount = 0
+                // Before draining, so "stopped talking" arrives ahead of "processing".
+                val heard = v.isSpeechDetected()
+                if (heard != speaking) {
+                    speaking = heard
+                    onSpeaking(heard)
+                }
                 drainVad(v)
             }
         }
@@ -119,7 +135,9 @@ class VadChunker(
             val seg = v.front()
             v.pop()
             if (seg.samples.size >= 1600) {
-                channel?.trySend(seg.samples)
+                val ch = channel ?: continue
+                if (inFlight.incrementAndGet() == 1) onProcessing(true)
+                ch.trySend(seg.samples)
             }
         }
     }

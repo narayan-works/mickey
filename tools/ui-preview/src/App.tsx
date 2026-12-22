@@ -4,6 +4,7 @@ import { SlidersHorizontal } from "lucide-react";
 import LogoStudio from "./Logo";
 import MotionLab from "./MotionLab";
 import MacMenuBarLab from "./MacMenuBarLab";
+import DmgLab from "./DmgLab";
 
 interface SimStage {
   text: string;
@@ -135,7 +136,9 @@ export default function App() {
   const [micActive, setMicActive] = useState(false);
   const [simActive, setSimActive] = useState(false);
   const [voiceLevel, setVoiceLevel] = useState(0);
-  const [activeTab, setActiveTab] = useState<"mobile" | "menubar" | "motion">("motion");
+  const [activeTab, setActiveTab] = useState<"mobile" | "menubar" | "motion" | "dmg">(
+    () => (new URLSearchParams(location.search).get("tab") as "mobile" | null) ?? "motion"
+  );
 
   // PIN sheet state (start open on the middle dark screen phone2)
   const [pinPhoneId, setPinPhoneId] = useState<string | null>("phone2");
@@ -588,6 +591,12 @@ export default function App() {
             >
               Motion
             </button>
+            <button
+              className={`tab-pill ${activeTab === "dmg" ? "active" : ""}`}
+              onClick={() => setActiveTab("dmg")}
+            >
+              DMG
+            </button>
           </div>
         </div>
         {activeTab === "mobile" && (
@@ -629,7 +638,9 @@ export default function App() {
         )}
       </div>
 
-      {activeTab === "motion" ? (
+      {activeTab === "dmg" ? (
+        <DmgLab />
+      ) : activeTab === "motion" ? (
         <MotionLab voiceLevel={voiceLevel} />
       ) : activeTab === "menubar" ? (
         <LogoStudio />

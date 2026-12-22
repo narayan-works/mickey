@@ -4,6 +4,8 @@ public enum ConnectionStatus: Equatable, Sendable {
     case disconnected
     case connecting(String)
     case connected(String)
+    /// Waiting for the user to type this code on the phone.
+    case pairing(String)
     case failed(String)
 
     public var label: String {
@@ -11,6 +13,7 @@ public enum ConnectionStatus: Equatable, Sendable {
         case .disconnected: return "Disconnected"
         case .connecting(let target): return "Connecting to \(target)..."
         case .connected(let target): return "Connected to \(target)"
+        case .pairing(let code): return "Type \(code) on your phone"
         case .failed(let reason): return "Error: \(reason)"
         }
     }
@@ -89,6 +92,15 @@ public final class PixelWebSocketClient: NSObject, URLSessionWebSocketDelegate, 
     private var session: URLSession?
     private var task: URLSessionWebSocketTask?
     private var targetLabel: String = ""
+    private let lock = NSLock()
+    private var handshake: MacHandshake?
+    /// Set once the phone is authenticated and, for a new phone, the user has confirmed it.
+    private var channel: SecureChannel?
+    private var pendingChannel: SecureChannel?
+
+    public var macId = ""
+    public var pairedPhone: PairedPhone?
+    public var onPairingRequest: (@Sendable (PairedPhone) -> Void)?
 
     public var onStatusChanged: (@Sendable (ConnectionStatus) -> Void)?
     public var onTextReceived: (@Sendable (String) -> Void)?
@@ -116,6 +128,7 @@ public final class PixelWebSocketClient: NSObject, URLSessionWebSocketDelegate, 
     public func disconnect() {
         task?.cancel(with: .normalClosure, reason: nil)
         task = nil
+        lock.withLock { handshake = nil; channel = nil; pendingChannel = nil }
         session?.invalidateAndCancel()
         session = nil
         onStatusChanged?(.disconnected)
@@ -126,11 +139,71 @@ public final class PixelWebSocketClient: NSObject, URLSessionWebSocketDelegate, 
         sendRaw(json)
     }
 
+    /// The user confirmed the newly paired phone.
+    public func confirmPairing(_ phone: PairedPhone) {
+        let ready = lock.withLock { () -> Bool in
+            guard let pending = pendingChannel else { return false }
+            pairedPhone = phone
+            channel = pending
+            pendingChannel = nil
+            return true
+        }
+        if ready { onStatusChanged?(.connected(targetLabel)) }
+    }
+
+    /// Encrypts and sends. Dropped unless the phone is authenticated.
     public func sendRaw(_ text: String) {
+        // Sealing and queueing stay under one lock so frames leave in counter order.
+        lock.withLock {
+            guard channel != nil, let frame = try? channel!.seal(text) else { return }
+            transmit(frame)
+        }
+    }
+
+    private func transmit(_ text: String) {
         task?.send(.string(text)) { [weak self] error in
             if let error {
                 self?.onStatusChanged?(.failed(error.localizedDescription))
             }
+        }
+    }
+
+    private func handleFrame(_ frame: String) {
+        var plain: String?
+        var step: MacHandshake.Step?
+        do {
+            try lock.withLock {
+                if channel != nil {
+                    plain = try channel!.open(frame)
+                } else if handshake != nil {
+                    step = try handshake!.receive(frame)
+                }
+            }
+        } catch {
+            let reason = error as? PairingError == .wrongPhone ? "Not your paired phone" : "Secure connection failed"
+            disconnect()
+            onStatusChanged?(.failed(reason))
+            return
+        }
+        if let plain { onTextReceived?(plain) }
+        switch step {
+        case .send(let frames):
+            frames.forEach(transmit)
+        case .showCode(let code, let frames):
+            frames.forEach(transmit)
+            onStatusChanged?(.pairing(code))
+        case .authenticated(let phone, let isNew):
+            lock.withLock {
+                pendingChannel = handshake?.channel
+                handshake = nil
+            }
+            if isNew {
+                onPairingRequest?(phone)
+            } else {
+                confirmPairing(phone)
+            }
+        case nil:
+            break
         }
     }
 
@@ -141,10 +214,9 @@ public final class PixelWebSocketClient: NSObject, URLSessionWebSocketDelegate, 
             case .success(let message):
                 switch message {
                 case .string(let text):
-                    self.onTextReceived?(text)
-                case .data(let data):
-                    let text = String(decoding: data, as: UTF8.self)
-                    self.onTextReceived?(text)
+                    if self.task === task { self.handleFrame(text) }
+                case .data:
+                    break
                 @unknown default:
                     break
                 }
@@ -167,7 +239,9 @@ public final class PixelWebSocketClient: NSObject, URLSessionWebSocketDelegate, 
         didOpenWithProtocol protocol: String?
     ) {
         guard self.task === webSocketTask else { return }
-        onStatusChanged?(.connected(targetLabel))
+        let handshake = MacHandshake(macId: macId, stored: pairedPhone)
+        lock.withLock { self.handshake = handshake }
+        if let hello = try? handshake.hello() { transmit(hello) }
         receiveNext(on: webSocketTask)
     }
 

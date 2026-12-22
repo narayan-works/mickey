@@ -36,3 +36,9 @@ android/.idea/
 *.keystore
 *.jks
 captures/
+
+# Release downloads
+dist/
+
+# Apple system icon, copied locally for the DMG preview only
+tools/ui-preview/public/dmg/applications.png

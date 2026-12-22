@@ -22,19 +22,19 @@ const logo = (o: Partial<V> = {}): V => ({
 export type StateId = "disconnected" | "connecting" | "ready_idle" | "ready_focused" | "listening" | "finishing" | "attention";
 
 const STATES: { id: StateId; label: string; note: string; v: V }[] = [
-  { id: "disconnected", label: "Disconnected", note: "Dimmed and still.",
+  { id: "disconnected", label: "Disconnected", note: "The icon is faded and doesn’t move.",
     v: logo({ dop: [0.3, 0.3, 0.3], dc: [DIM, DIM, DIM], bop: 0.3, bh: 10, bc: DIM }) },
-  { id: "connecting", label: "Connecting", note: "Dots hop left to right, bar blinks.",
+  { id: "connecting", label: "Connecting", note: "The dots hop while it looks for your phone.",
     v: logo({ bh: 14 }) },
-  { id: "ready_idle", label: "Ready · no textbox", note: "Still, gray bar.",
+  { id: "ready_idle", label: "Ready · no textbox", note: "Connected, but you aren’t in a text box. The cursor is grey.",
     v: logo({ bc: IDLE }) },
-  { id: "ready_focused", label: "Ready · textbox", note: "Still, green bar blinks like a cursor.",
+  { id: "ready_focused", label: "Ready · textbox", note: "You’re in a text box. The green cursor blinks.",
     v: logo() },
-  { id: "listening", label: "Listening", note: "Dots turn into pills that wave with your voice, the bar just blinks.",
+  { id: "listening", label: "Listening", note: "The dots move with your voice while you talk.",
     v: logo() },
-  { id: "finishing", label: "Finishing", note: "Dots backspace into the bar and it loads while the text is processed. Press “Text pasted” and it runs into the tick.",
+  { id: "finishing", label: "Finishing", note: "It’s cleaning up the text. Press “Text pasted” to see the tick.",
     v: logo({ dx: [32.75, 32.75, 32.75], dr: [0, 0, 0], bw: 2.6, bop: 1, ring: 1, theta: 1, done: 1 }) },
-  { id: "attention", label: "Needs attention", note: "Amber bar, small shake.",
+  { id: "attention", label: "Needs attention", note: "Something needs fixing, like a permission. The cursor turns amber.",
     v: logo({ bc: AMBER, dop: [0.55, 0.55, 0.55] }) },
 ];
 
@@ -296,8 +296,9 @@ export default function MotionLab({ voiceLevel }: { voiceLevel: number }) {
             <div className="mo-pop-row link"><span>Pairing PIN: 4827</span></div>
             {POP[stateId].action && <div className="mo-pop-row warn"><span>⚠️ Grant Accessibility Permission…</span></div>}
             <div className="mo-pop-rule" />
-            <div className="mo-pop-row link"><span><i>✓</i>Push-to-Talk (Hold ⌥Space)</span></div>
-            <div className="mo-pop-row link"><span><i></i>Tap-to-Toggle (Press ⌥Space)</span></div>
+            <div className="mo-pop-row link"><span><i>✓</i>Push-to-Talk</span></div>
+            <div className="mo-pop-row link"><span><i></i>Tap-to-Toggle</span></div>
+            <div className="mo-pop-row link"><span>Shortcut: ⌥ + m</span></div>
             <div className="mo-pop-rule" />
             <button className="mo-pop-row link" onClick={() => { setPopOpen(false); setInspOpen(true); }}><span>Open Debug Inspector…</span><kbd>⌘ D</kbd></button>
             <div className="mo-pop-row link"><span>Quit Mickey</span><kbd>⌘ Q</kbd></div>

@@ -42,9 +42,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusLine.isEnabled = false
         menu.addItem(statusLine)
 
-        let pinLine = NSMenuItem(title: "Pairing PIN: \(controller.pairingPin)", action: #selector(newPairingPin), keyEquivalent: "")
-        pinLine.target = self
-        menu.addItem(pinLine)
+        if let pin = controller.pairingPin {
+            let pinLine = NSMenuItem(title: "Pairing PIN: \(pin)", action: nil, keyEquivalent: "")
+            pinLine.isEnabled = false
+            menu.addItem(pinLine)
+        } else if controller.hasPairedPhone {
+            let forget = NSMenuItem(title: "Forget Paired Phone", action: #selector(forgetPhone), keyEquivalent: "")
+            forget.target = self
+            menu.addItem(forget)
+        }
 
         if !controller.accessibilityGranted {
             let axItem = NSMenuItem(title: "⚠️ Grant Accessibility Permission...", action: #selector(grantAccessibility), keyEquivalent: "")
@@ -152,8 +158,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel?.close()
     }
 
-    @objc private func newPairingPin() {
-        controller.regeneratePairingPin()
+    @objc private func forgetPhone() {
+        controller.forgetPhone()
     }
 
     @objc private func grantAccessibility() {

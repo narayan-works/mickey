@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// The release key lives outside the repo. Without it, release builds are left unsigned.
+val keystoreProps = Properties().apply {
+    val file = File(System.getProperty("user.home"), ".pixmickey/keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
 }
 
 android {
@@ -16,9 +24,23 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        if (!keystoreProps.isEmpty) {
+            create("release") {
+                storeFile = File(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("password")
+                keyAlias = "mickey"
+                keyPassword = keystoreProps.getProperty("password")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+            // Real phones only; drops the emulator copies of the speech libraries.
+            ndk { abiFilters += "arm64-v8a" }
         }
     }
 
@@ -63,4 +85,5 @@ dependencies {
     implementation("io.ktor:ktor-server-websockets:$ktorVersion")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

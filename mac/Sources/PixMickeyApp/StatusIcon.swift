@@ -61,13 +61,14 @@ final class StatusIconAnimator {
     // MARK: state
 
     private var processingSince: Double?
+    private var midTick = false
     private let loaderBuffer = 0.0         // show the loader as soon as finalizing starts (finalizing is often <0.35s, which hid the loader and tick entirely)
 
     private func baseState(now: Double) -> IconState {
         if !controller.accessibilityGranted { return .attention }
         switch controller.connectionStatus {
         case .disconnected, .failed: return .disconnected
-        case .connecting: return .connecting
+        case .connecting, .pairing: return .connecting
         case .connected:
             let focused = controller.lastSentTarget?.focused == true
             let idle: IconState = focused ? .readyFocused : .readyIdle
@@ -77,7 +78,8 @@ final class StatusIconAnimator {
                 return focused ? .listening : .readyIdle          // no text box: stay inactive
             case .finalizing, .polishing:
                 // loader only when text was really being typed, and only after a short buffer
-                guard controller.sessionTyped, !suppressFinishing else { return idle }
+                // Nothing left to paste means no loader.
+                guard controller.sessionTyped, !suppressFinishing, controller.hasUnsettledText || controller.selectedMode != .hybrid else { return idle }
                 if processingSince == nil { processingSince = now }
                 return now - (processingSince ?? now) >= loaderBuffer ? .finishing : (state == .listening ? .listening : idle)
             default:
@@ -91,11 +93,34 @@ final class StatusIconAnimator {
         var base = baseState(now: now)
         // once the Pixel is no longer refining AND the Mac has finished typing, the work is done
         if base != .finishing { suppressFinishing = false }
+        // While you talk the icon stays on the waves, whatever is being processed behind it.
+        if controller.speaking {
+            controller.chunkStarted = false
+            if state == .finishing, midTick, base == .listening {
+                go(base, now)
+                return
+            }
+        }
+        // Once you pause: loader while the chunk is transcribed, tick once its text is typed.
+        if state == .listening, base == .listening, !controller.speaking,
+           controller.chunkStarted || (controller.chunkProcessing && (controller.hasUnsettledText || controller.selectedMode == .parakeet)) {
+            controller.chunkStarted = false
+            go(.finishing, now)
+            midTick = true
+            return
+        }
+        // The chunk came out blank: nothing was pasted, so no tick.
+        if state == .finishing, midTick, pastedAt == nil, base == .listening,
+           !controller.chunkProcessing, !controller.chunkDelivered {
+            go(base, now)
+            return
+        }
         if state == .finishing {
-            let stillWorking = base == .finishing || controller.pasteManager.isBusy
+            let chunkWorking = controller.chunkProcessing && controller.dictationActive
+            let stillWorking = base == .finishing || chunkWorking || controller.pasteManager.isBusy
             if !stillWorking, pastedAt == nil { pastedAt = now }               // text is in -> run into the tick
             if stillWorking, pastedAt == nil, now - enter > 12 {               // safety: never spin forever
-                pastedAt = now; suppressFinishing = true
+                pastedAt = now; suppressFinishing = true; controller.chunkProcessing = false
             }
             if let h = finishingHold, now - h > 0.7 {                           // tick shown, return to normal
                 if base == .finishing { base = controller.lastSentTarget?.focused == true ? .readyFocused : .readyIdle }
@@ -103,6 +128,7 @@ final class StatusIconAnimator {
             }
             return
         }
+        controller.chunkStarted = false
         if base != state { go(base, now) }
     }
 
@@ -112,6 +138,7 @@ final class StatusIconAnimator {
         enter = now
         pastedAt = nil
         finishingHold = nil
+        midTick = false
     }
 
     // MARK: targets

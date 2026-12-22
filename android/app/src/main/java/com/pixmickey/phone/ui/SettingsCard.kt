@@ -13,8 +13,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,10 +41,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pixmickey.phone.speech.SpeechSettings
@@ -81,7 +85,7 @@ fun SettingsButton(active: Boolean, onClick: () -> Unit, modifier: Modifier = Mo
             .size(44.dp)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
-        Canvas(modifier = Modifier.size(21.dp)) {
+        Canvas(modifier = Modifier.size(25.dp)) {
             val w = size.width
             val stroke = Stroke(width = w * 0.073f * 1.2f, cap = StrokeCap.Round)
             // two lines with a short handle each (Lucide "sliders-horizontal")
@@ -100,6 +104,9 @@ fun SettingsCard(onClose: () -> Unit, modifier: Modifier = Modifier) {
     var noise by remember { mutableIntStateOf(SpeechSettings.noiseStep(context)) }
     var pace by remember { mutableIntStateOf(SpeechSettings.paceStep(context)) }
 
+    // The gap above the mic matches the mic's gap to the bottom screen edge.
+    val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Box(modifier = modifier.fillMaxSize()) {
         // everything underneath goes dark; tapping it closes the card
         Box(
@@ -111,13 +118,13 @@ fun SettingsCard(onClose: () -> Unit, modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(start = 14.dp, end = 14.dp, bottom = 130.dp)
+                .padding(start = 30.dp, end = 30.dp, bottom = navBar + 192.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(28.dp))
                 .background(CardBg)
-                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(28.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)
+                .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 16.dp)
         ) {
             StepSlider(
                 head = {
@@ -221,12 +228,13 @@ private fun StepSlider(
             }
         }
 
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        // each label is centred on its stop, not spread edge to edge
+        Layout(modifier = Modifier.fillMaxWidth(), content = {
             labels.forEachIndexed { i, l ->
                 Text(
                     l,
                     fontFamily = PixMickeyFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 14.sp,
                     fontWeight = if (i == value) FontWeight.Medium else FontWeight.Normal,
                     color = if (i == value) Color.White else LabelIdle,
                     modifier = Modifier.clickable(
@@ -234,6 +242,15 @@ private fun StepSlider(
                         indication = null
                     ) { onChange(i) }
                 )
+            }
+        }) { measurables, constraints ->
+            val texts = measurables.map { it.measure(Constraints()) }
+            val usable = constraints.maxWidth - 2 * insetPx
+            layout(constraints.maxWidth, texts.maxOf { it.height }) {
+                texts.forEachIndexed { i, text ->
+                    val x = insetPx + usable * i / (n - 1)
+                    text.place((x - text.width / 2f).roundToInt(), 0)
+                }
             }
         }
     }

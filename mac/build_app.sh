@@ -9,7 +9,7 @@ SCRATCH_PATH="${SCRATCH_PATH:-/tmp/pixmickey-build}"
 
 swift build -c release --disable-sandbox --scratch-path "$SCRATCH_PATH"
 
-APP_DIR="build/Mickey.app"
+APP_DIR="${APP_DIR:-build/Mickey.app}"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 

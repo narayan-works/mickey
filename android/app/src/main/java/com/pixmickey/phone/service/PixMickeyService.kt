@@ -13,7 +13,9 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.pixmickey.phone.network.NsdAdvertiser
+import com.pixmickey.phone.network.PhoneHandshake
 import com.pixmickey.phone.network.PixMickeyWebSocketServer
+import com.pixmickey.phone.network.PrefsPairingStore
 import com.pixmickey.phone.protocol.DictationMode
 import com.pixmickey.phone.protocol.MacCommand
 import com.pixmickey.phone.protocol.PixelMessages
@@ -77,6 +79,9 @@ class PixMickeyService : Service() {
         const val ACTION_START = "com.pixmickey.phone.START"
         const val ACTION_STOP = "com.pixmickey.phone.STOP"
         const val ACTION_TOGGLE_DICTATION = "com.pixmickey.phone.TOGGLE_DICTATION"
+        private const val ACTION_APPROVE = "com.pixmickey.phone.APPROVE"
+        private const val ACTION_UNPAIR = "com.pixmickey.phone.UNPAIR"
+        private const val EXTRA_CODE = "code"
 
         private val _uiState = MutableStateFlow(ServiceUiState())
         val uiState: StateFlow<ServiceUiState> = _uiState.asStateFlow()
@@ -89,27 +94,22 @@ class PixMickeyService : Service() {
             _uiState.update { it.copy(zipformerReady = ready, zipformerStatus = status) }
         }
 
-        fun loadPairingState(context: Context) {
-            val paired = context.getSharedPreferences("pixmickey_prefs", Context.MODE_PRIVATE)
-                .getBoolean("is_paired", false)
-            _uiState.update { it.copy(isPaired = paired) }
+        /** The user typed `code` and it matched: trust the Mac that is showing it. */
+        fun markPaired(context: Context, code: String) {
+            context.startService(
+                Intent(context, PixMickeyService::class.java).setAction(ACTION_APPROVE).putExtra(EXTRA_CODE, code)
+            )
         }
 
-        fun markPaired(context: Context) {
-            context.getSharedPreferences("pixmickey_prefs", Context.MODE_PRIVATE)
-                .edit().putBoolean("is_paired", true).apply()
-            _uiState.update { it.copy(isPaired = true) }
-        }
-
+        /** Forgets every paired Mac and drops the connection. */
         fun unpair(context: Context) {
-            context.getSharedPreferences("pixmickey_prefs", Context.MODE_PRIVATE)
-                .edit().putBoolean("is_paired", false).apply()
-            _uiState.update { it.copy(isPaired = false) }
+            context.startService(Intent(context, PixMickeyService::class.java).setAction(ACTION_UNPAIR))
         }
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wsServer: PixMickeyWebSocketServer? = null
+    private val pairingStore by lazy { PrefsPairingStore(this) }
     private var nsdAdvertiser: NsdAdvertiser? = null
     private var recognizer: OnDeviceLiveRecognizer? = null
     private var audioTee: AudioTeeRecorder? = null
@@ -155,6 +155,14 @@ class PixMickeyService : Service() {
 
         startNetworking()
         refreshParakeetAsync()
+
+        when (intent?.action) {
+            ACTION_APPROVE -> wsServer?.approve(intent.getStringExtra(EXTRA_CODE).orEmpty())
+            ACTION_UNPAIR -> {
+                pairingStore.clear()
+                wsServer?.disconnectAll()
+            }
+        }
 
         if (intent?.action == ACTION_TOGGLE_DICTATION) {
             toggleRemoteDictation()
@@ -221,9 +229,16 @@ class PixMickeyService : Service() {
 
         wsServer = PixMickeyWebSocketServer(
             port = 8765,
+            newHandshake = { PhoneHandshake(pairingStore) },
+            onPairingCode = { code ->
+                log("WS", "A Mac is asking to pair")
+                _uiState.update { it.copy(clientStatus = "Mac waiting to pair", macPin = code) }
+            },
             onClientConnected = { remote ->
                 log("WS", "Mac connected ($remote)")
-                _uiState.update { it.copy(clientStatus = "Connected ($remote)", pixelState = PixelState.READY) }
+                _uiState.update {
+                    it.copy(clientStatus = "Connected ($remote)", pixelState = PixelState.READY, isPaired = true, macPin = null)
+                }
                 updateNotification("Connected to Mac")
                 sendToMac(PixelMessages.status(PixelState.READY, currentMode))
             },
@@ -233,6 +248,8 @@ class PixMickeyService : Service() {
                 _uiState.update {
                     it.copy(
                         clientStatus = "Waiting for Mac",
+                        isPaired = false,
+                        macPin = null,
                         pixelState = PixelState.READY,
                         targetFocused = false,
                         targetLabel = "",
@@ -313,10 +330,6 @@ class PixMickeyService : Service() {
                 committedSessionText = ""
                 _uiState.update { it.copy(liveText = "") }
             }
-            is MacCommand.PairInfo -> {
-                _uiState.update { it.copy(macPin = cmd.pin) }
-            }
-
             is MacCommand.Start -> {
                 cancelActiveSession()
                 activeSessionId = cmd.id
@@ -428,6 +441,12 @@ class PixMickeyService : Service() {
                     if (activeSessionId == sessionId) {
                         onChunkDecoded(sessionId, text, useZipformerLive)
                     }
+                },
+                onSpeaking = { active ->
+                    if (activeSessionId == sessionId) sendToMac(PixelMessages.speech(sessionId, active))
+                },
+                onProcessing = { active ->
+                    if (activeSessionId == sessionId) sendToMac(PixelMessages.processing(sessionId, active))
                 }
             ).also { it.start(serviceScope) }
             vadChunker = chunker
@@ -581,7 +600,7 @@ class PixMickeyService : Service() {
         if (usedZipformer) zipformerEngine.consumeEmittedCharsAndResetStream()
         committedSessionText = if (committedSessionText.isEmpty()) text else "$committedSessionText $text"
         liveTail = ""
-        pushSync(sessionId)
+        pushSync(sessionId, final = true)
     }
 
     /** Raw live Zipformer text for the part not yet covered by a cleaned chunk. */
@@ -593,14 +612,14 @@ class PixMickeyService : Service() {
     }
 
     /** Sends the whole desired text (same string the phone shows); the Mac diffs and fixes itself. */
-    private fun pushSync(sessionId: String) {
+    private fun pushSync(sessionId: String, final: Boolean = false) {
         val target = when {
             committedSessionText.isEmpty() -> liveTail
             liveTail.isEmpty() -> "$committedSessionText "
             else -> "$committedSessionText $liveTail"
         }
         _uiState.update { it.copy(liveText = target.trimEnd()) }
-        sendSeq { seq -> PixelMessages.sync(sessionId, seq, target) }
+        sendSeq { seq -> PixelMessages.sync(sessionId, seq, target, final) }
     }
 
     /** Assigns the seq number and enqueues the frame atomically, so frames reach the Mac in seq order. */

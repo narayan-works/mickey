@@ -25,7 +25,25 @@ final class AppController {
     }
     var manualHost: String = "127.0.0.1"
     var accessibilityGranted: Bool = false
-    var pairingPin: String = String(format: "%04d", Int.random(in: 0...9999))
+    /// Code to type on the phone, only while pairing.
+    var pairingPin: String? {
+        if case .pairing(let code) = connectionStatus { return code }
+        return nil
+    }
+    var hasPairedPhone: Bool { wsClient.pairedPhone != nil }
+    /// The phone hears you talking.
+    @ObservationIgnored var speaking = false
+    /// The phone is transcribing a chunk right now.
+    @ObservationIgnored var chunkProcessing = false
+    /// Set when that starts, cleared by the icon. Catches chunks too quick to be seen as processing.
+    @ObservationIgnored var chunkStarted = false
+    /// Cleaned text arrived for the current chunk (false if it turned out to be just noise).
+    @ObservationIgnored var chunkDelivered = false
+    /// Live words have been typed that no cleaned chunk covers yet.
+    @ObservationIgnored var hasUnsettledText = false
+    @ObservationIgnored private var lastSyncText = ""
+    /// Index of the discovered phone to try next, so a phone that isn't ours gets skipped.
+    @ObservationIgnored private var nextDevice = 0
     var lastError: String?
     var logs: [LogEntry] = []
     var lastLatencySummary: String = "—"
@@ -71,8 +89,9 @@ final class AppController {
     func start(onStateUpdated: @escaping () -> Void) {
         self.onStateUpdated = onStateUpdated
         accessibilityGranted = hotkeyManager.start()
+        loadPairing()
         bonjour.start()
-        log("SYS", "PixMickey started. Accessibility=\(accessibilityGranted) PIN=\(pairingPin)")
+        log("SYS", "PixMickey started. Accessibility=\(accessibilityGranted)")
         if !accessibilityGranted {
             startAccessibilityPolling()
         }
@@ -114,12 +133,52 @@ final class AppController {
         }
     }
 
-    func regeneratePairingPin() {
-        pairingPin = String(format: "%04d", Int.random(in: 0...9999))
-        log("SYS", "New pairing PIN: \(pairingPin)")
-        if connectionStatus.isConnected {
-            wsClient.send(.pairInfo(pin: pairingPin))
+    private static let pairingFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Mickey/paired-phone.json")
+
+    private func loadPairing() {
+        if let id = UserDefaults.standard.string(forKey: "macId") {
+            wsClient.macId = id
+        } else {
+            wsClient.macId = UUID().uuidString
+            UserDefaults.standard.set(wsClient.macId, forKey: "macId")
         }
+        if let data = try? Data(contentsOf: Self.pairingFile) {
+            wsClient.pairedPhone = try? JSONDecoder().decode(PairedPhone.self, from: data)
+        }
+    }
+
+    private func savePairing(_ phone: PairedPhone) {
+        do {
+            let files = FileManager.default
+            try files.createDirectory(at: Self.pairingFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(phone).write(to: Self.pairingFile, options: .atomic)
+            try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.pairingFile.path)
+        } catch {
+            log("ERR", "Could not save pairing: \(error.localizedDescription)")
+        }
+    }
+
+    /// A phone accepted our code. Ask before trusting it: it could be someone else's on this network.
+    private func confirmNewPhone(_ phone: PairedPhone) {
+        let alert = NSAlert()
+        alert.messageText = "Pair with this phone?"
+        alert.informativeText = "Choose Pair only if you just typed the code into your own phone."
+        alert.addButton(withTitle: "Pair")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            savePairing(phone)
+            wsClient.confirmPairing(phone)
+        } else {
+            disconnect()
+        }
+    }
+
+    func forgetPhone() {
+        try? FileManager.default.removeItem(at: Self.pairingFile)
+        wsClient.pairedPhone = nil
+        wsClient.disconnect()
         onStateUpdated?()
     }
 
@@ -195,6 +254,7 @@ final class AppController {
         firstPartialTime = nil
         stopTime = nil
         sessionTyped = false
+        resetChunkState()
 
         hudState.mode = selectedMode
         hudState.pixelState = .listening
@@ -211,6 +271,15 @@ final class AppController {
         send(msg)
     }
 
+    private func resetChunkState() {
+        speaking = false
+        chunkProcessing = false
+        chunkStarted = false
+        chunkDelivered = false
+        hasUnsettledText = false
+        lastSyncText = ""
+    }
+
     func endDictation() {
         guard let sessionId = tracker.activeSessionId else { return }
         stopTime = Date()
@@ -222,7 +291,7 @@ final class AppController {
         guard !userDisconnected else { return false }
         switch connectionStatus {
         case .disconnected, .failed: return true
-        case .connecting, .connected: return false
+        case .connecting, .connected, .pairing: return false
         }
     }
 
@@ -234,7 +303,9 @@ final class AppController {
             guard let self, !Task.isCancelled, self.shouldAutoConnect else {
                 return
             }
-            if let target = self.discoveredPixels.first {
+            if !self.discoveredPixels.isEmpty {
+                let target = self.discoveredPixels[self.nextDevice % self.discoveredPixels.count]
+                self.nextDevice += 1
                 self.connect(to: target)
             } else {
                 self.wsClient.connect(host: "127.0.0.1", port: 8765)
@@ -298,7 +369,6 @@ final class AppController {
                 self.connectionStatus = status
                 if case .connected = status {
                     self.lastSentTarget = nil
-                    self.wsClient.send(.pairInfo(pin: self.pairingPin))
                     let target = FocusInspector.currentTarget()
                     self.lastSentTarget = target
                     self.wsClient.send(.target(focused: target.focused, label: target.label, app: target.app))
@@ -316,8 +386,15 @@ final class AppController {
                     self.hudState.pixelState = .idle
                     self.scheduleReconnectIfNeeded()
                 }
-                self.log("WS", status.label)
+                // The pairing code stays out of the logs.
+                self.log("WS", self.pairingPin == nil ? status.label : "Pairing")
                 self.onStateUpdated?()
+            }
+        }
+
+        wsClient.onPairingRequest = { [weak self] phone in
+            DispatchQueue.main.async {
+                self?.confirmNewPhone(phone)
             }
         }
 
@@ -332,6 +409,7 @@ final class AppController {
         log("<- Pixel", raw)
         do {
             let msg = try PixelToMacMessage.decode(from: raw)
+            if case .remoteStart = msg { resetChunkState() }
             let events = tracker.handle(msg)
             for event in events {
                 switch event {
@@ -365,7 +443,25 @@ final class AppController {
                     if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { sessionTyped = true }
                     pasteManager.enqueueReplace(backspaces: backspaces, wordBackspaces: wordBackspaces, text: text, raw: raw)
 
-                case let .syncText(text):
+                case let .speaking(active):
+                    speaking = active
+
+                case let .processing(active):
+                    if active {
+                        // Blank audio has no live words waiting, so it shows nothing.
+                        chunkStarted = hasUnsettledText || selectedMode == .parakeet
+                        chunkDelivered = false
+                    }
+                    chunkProcessing = active
+
+                case let .syncText(text, isFinal):
+                    if isFinal {
+                        chunkDelivered = true
+                        hasUnsettledText = false
+                    } else if text != lastSyncText {
+                        hasUnsettledText = true
+                    }
+                    lastSyncText = text
                     log("LIVE", "sync -> \(text)")
                     if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { sessionTyped = true }
                     pasteManager.enqueueSync(text)

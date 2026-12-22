@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -128,7 +131,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         hasMicPermission = checkMic()
-        PixMickeyService.loadPairingState(this)
         val modelReady = ModelManager.isModelAvailable(this)
         PixMickeyService.updateModelStatus(modelReady, if (modelReady) "Parakeet TDT v2 Ready" else "Not downloaded")
         val zipReady = ModelManager.isZipformerAvailable(this)
@@ -157,7 +159,7 @@ class MainActivity : ComponentActivity() {
                     }
                     ContextCompat.startForegroundService(this@MainActivity, intent)
                 },
-                onPairedSuccess = { PixMickeyService.markPaired(this@MainActivity) },
+                onPairedSuccess = { code -> PixMickeyService.markPaired(this@MainActivity, code) },
                 onUnpair = { PixMickeyService.unpair(this@MainActivity) },
                 onDownloadModel = {
                     if (!isDownloadingModel) {
@@ -236,7 +238,7 @@ private fun PixMickeyScreen(
     isDownloadingZipformer: Boolean,
     onRequestPermissions: () -> Unit,
     onToggleDictation: () -> Unit,
-    onPairedSuccess: () -> Unit = {},
+    onPairedSuccess: (String) -> Unit = {},
     onUnpair: () -> Unit = {},
     onDownloadModel: () -> Unit,
     onDownloadZipformer: () -> Unit
@@ -395,7 +397,7 @@ private fun PixMickeyScreen(
                 pinTitle = base + suffix.take(k)
                 delay(55L + Random.nextLong(40L))
             }
-            onPairedSuccess()
+            onPairedSuccess(entered)
             delay(900L)
             pinOpen = false
             delay(550L)
@@ -706,18 +708,19 @@ private fun PixMickeyScreen(
                         onClick = onToggleDictation
                     )
                 }
-                // Subtle settings button at the right edge, level with the mic
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(bottom = 8.dp)
-                        .height(132.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SettingsButton(active = showSettings, onClick = { showSettings = !showSettings })
-                }
             }
         }
+
+        // Settings button: level with the mic's centre, and its icon is the same distance from the
+        // right and bottom screen edges. The mic's centre is 96dp above the navigation bar.
+        val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        SettingsButton(
+            active = showSettings,
+            onClick = { showSettings = !showSettings },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = navBar + 74.dp, bottom = 74.dp)
+        )
 
         if (showSettings) {
             SettingsCard(onClose = { showSettings = false })

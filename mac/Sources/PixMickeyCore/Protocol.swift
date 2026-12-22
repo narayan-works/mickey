@@ -49,11 +49,10 @@ public enum MacToPixelMessage: Encodable, Sendable {
     case stop(id: String)
     case config(mode: DictationMode, polish: Bool)
     case target(focused: Bool, label: String, app: String)
-    case pairInfo(pin: String)
     case clear
 
     private enum CodingKeys: String, CodingKey {
-        case type, id, mode, polish, trigger, focused, label, pin, app
+        case type, id, mode, polish, trigger, focused, label, app
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -77,9 +76,6 @@ public enum MacToPixelMessage: Encodable, Sendable {
             try container.encode(focused, forKey: .focused)
             try container.encode(label, forKey: .label)
             try container.encode(app, forKey: .app)
-        case let .pairInfo(pin):
-            try container.encode("pair_info", forKey: .type)
-            try container.encode(pin, forKey: .pin)
         case .clear:
             try container.encode("clear", forKey: .type)
         }
@@ -98,12 +94,15 @@ public enum PixelToMacMessage: Decodable, Equatable, Sendable {
     case partial(id: String, seq: Int, text: String)
     case commit(id: String, seq: Int, text: String, source: String, isFinal: Bool = true)
     case replaceLast(id: String, seq: Int, backspaces: Int, wordBackspaces: Int = 0, text: String, raw: Bool = false)
-    case sync(id: String, seq: Int, text: String)
+    /// `isFinal`: this text ends on a cleaned chunk (no raw live words after it).
+    case sync(id: String, seq: Int, text: String, isFinal: Bool = false)
     case remoteStart(id: String, mode: DictationMode?)
+    case processing(id: String, active: Bool)
+    case speech(id: String, active: Bool)
     case error(id: String?, code: String, message: String)
 
     private enum CodingKeys: String, CodingKey {
-        case type, state, mode, id, seq, text, source, code, message, final, backspaces, word_backspaces, raw
+        case type, state, mode, id, seq, text, source, code, message, final, backspaces, word_backspaces, raw, active
     }
 
     public init(from decoder: Decoder) throws {
@@ -138,7 +137,14 @@ public enum PixelToMacMessage: Decodable, Equatable, Sendable {
             let id = try container.decode(String.self, forKey: .id)
             let seq = try container.decode(Int.self, forKey: .seq)
             let text = try container.decode(String.self, forKey: .text)
-            self = .sync(id: id, seq: seq, text: text)
+            let isFinal = try container.decodeIfPresent(Bool.self, forKey: .final) ?? false
+            self = .sync(id: id, seq: seq, text: text, isFinal: isFinal)
+        case "processing":
+            self = .processing(id: try container.decode(String.self, forKey: .id),
+                               active: try container.decode(Bool.self, forKey: .active))
+        case "speech":
+            self = .speech(id: try container.decode(String.self, forKey: .id),
+                           active: try container.decode(Bool.self, forKey: .active))
         case "remote_start":
             let id = try container.decode(String.self, forKey: .id)
             let mode = try container.decodeIfPresent(DictationMode.self, forKey: .mode)

@@ -325,7 +325,7 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
       <div class="n"><b>1. Press ⌥Space</b><small>Mac app starts a session</small></div><div class="a">→</div>
       <div class="n"><b>2. Phone listens</b><small>Mic opens, speech is detected</small></div><div class="a">→</div>
       <div class="n"><b>3. Words appear</b><small>Live words, then cleaned sentences</small></div><div class="a">→</div>
-      <div class="n g"><b>4. Press ⌥Space again</b><small>Loader, then tick</small></div>
+      <div class="n g"><b>4. Pause</b><small>Loader, then tick once the text is in</small></div>
     </div>
     <p>The full sequence, including what each side sends, is in <a class="lnk" href="#/dictation">Dictation Flow</a>.</p>
 
@@ -333,7 +333,7 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
     <ul>
       <li>Recognition models (about 480 MB for Parakeet and about 60 MB for the live Zipformer) are downloaded once from Hugging Face the first time you tap the download buttons. After that, nothing needs the internet.</li>
       <li>The fallback speech engine (Android's built-in recogniser) prefers on-device mode. If a phone has no on-device recogniser, Android may use its default engine, which can be network-based. The main Parakeet path never does.</li>
-      <li>The PIN pairing is a convenience gate between your own devices on a trusted network. It is not cryptographic security. See <a class="lnk" href="#/security">Privacy & Security</a>.</li>
+      <li>Pairing encrypts the connection and limits the phone to Macs you approved. It has not had an outside security review. See <a class="lnk" href="#/security">Privacy & Security</a>.</li>
     </ul>
 
     <div class="docinfo">
@@ -379,7 +379,7 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
       <tr><td>Hotkey and trigger mode</td><td>Mac</td><td>Only the Mac can see global key presses.</td></tr>
       <tr><td>Session id</td><td>Mac (or phone, for phone-started sessions)</td><td>Whoever starts the dictation names it. Every later message carries the id.</td></tr>
       <tr><td>Focused text box</td><td>Mac</td><td>Needs macOS Accessibility. Sent to the phone as a <code>target</code> message.</td></tr>
-      <tr><td>Pairing PIN</td><td>Mac generates, phone checks</td><td>The Mac sends <code>pair_info</code>; the phone compares what you typed.</td></tr>
+      <tr><td>Pairing</td><td>Both, then you</td><td>The two exchange keys. The Mac shows a 4-digit code and you type it on the phone.</td></tr>
       <tr><td>Audio, VAD, recognition</td><td>Phone</td><td>Keeps audio private and fast.</td></tr>
       <tr><td>Voice settings</td><td>Phone</td><td>Stored on the phone and applied when the next dictation starts.</td></tr>
       <tr><td>Typing into apps</td><td>Mac</td><td>Backspaces and paste are synthetic key events.</td></tr>
@@ -389,9 +389,9 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
     <ol>
       <li>The phone app starts a foreground service. It starts a Ktor WebSocket server on <code>0.0.0.0:8765</code> and registers a Bonjour service named <code>Mickey-&lt;phone model&gt;</code> of type <code>_pixmickey._tcp</code>.</li>
       <li>On launch, the Mac app first tries USB (<code>ws://127.0.0.1:8765</code>) and in parallel browses for the Bonjour service.</li>
-      <li>When it finds a phone and is not connected, it connects to the first one.</li>
-      <li>On connect, the Mac sends <code>pair_info</code> (its PIN) and <code>target</code> (the current focus).</li>
-      <li>The phone shows "connected" only when a Mac is connected <strong>and</strong> the phone has been paired (the PIN was entered once; it is remembered).</li>
+      <li>When it finds a phone and is not connected, it connects to it. A Mac that is already paired skips other phones.</li>
+      <li>On connect, the two run the pairing handshake. Only then does the Mac send <code>target</code> and can it start dictation.</li>
+      <li>The phone shows "connected" only once the Mac is authenticated. A new pairing needs the code typed on the phone and <strong>Pair</strong> clicked on the Mac.</li>
       <li>If the connection drops, the Mac retries after 2 seconds, against the first discovered phone or USB.</li>
     </ol>
     <div class="callout plain"><b>Note</b><p>Only one Mac can be connected at a time. A new connection closes the previous one with the reason "Replaced by new Mac connection".</p></div>
@@ -488,7 +488,7 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
   <p class="pdesc">Directory layout and what each folder and file is for.</p>
   <div class="dc">
     <h2>Repository Layout</h2>
-<pre><code>pixel-mic/
+<pre><code>mickey/
 ├── AGENTS.md                 <span class="c"># agent rules (e.g. the "sc" note workflow)</span>
 ├── android/                  <span class="c"># Phone app (Gradle, Kotlin)</span>
 ├── mac/                      <span class="c"># Mac app (SwiftPM)</span>
@@ -572,8 +572,8 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
     </table></div>
 
     <h2>1. Get the Code</h2>
-<pre><code>git clone https://github.com/narayan-works/pixel-mic.git
-cd pixel-mic</code></pre>
+<pre><code>git clone https://github.com/narayan-works/mickey.git
+cd mickey</code></pre>
 
     <h2>2. Build the Mac App</h2>
 <pre><code>cd mac
@@ -622,31 +622,32 @@ npm run dev</code></pre>
       <a class="card" href="#/pairing"><span class="tag">Manual</span><h5>IP address</h5><p>In the Debug Inspector, type the phone's IP (shown by the phone app) and click Connect IP.</p></a>
     </div>
 
-    <h2>The PIN</h2>
+    <h2>Pairing</h2>
     <ol>
-      <li>The Mac creates a random 4-digit PIN each time it launches. It is shown in the menu as <strong>Pairing PIN: ####</strong>. Click it to generate a new one.</li>
-      <li>When connected, the Mac sends the PIN to the phone in a <code>pair_info</code> message.</li>
+      <li>When an unpaired Mac connects, the two exchange keys and the Mac shows <strong>Pairing PIN: ####</strong> in its menu. The code comes from that exchange, so it differs every time.</li>
       <li>On the phone, tap the grey status dot. The <strong>Connect to Mac</strong> sheet opens with four digit cards.</li>
       <li>Type the digits. There is no Continue button: it checks automatically on the fourth digit.</li>
-      <li><strong>Right PIN:</strong> the title types itself into "Connecting…", the sheet fades away, and the dot turns green. The phone remembers it is paired.</li>
+      <li><strong>Right PIN:</strong> the title types itself into "Connecting…", the sheet fades away, and the dot turns green.</li>
       <li><strong>Wrong PIN:</strong> all four cards jitter once, hard, then clear to blank and the cursor returns to the first card.</li>
+      <li>The Mac asks <strong>Pair with this phone?</strong> Click <strong>Pair</strong> if you just typed the code.</li>
     </ol>
-    <div class="callout plain"><b>Why a PIN</b><p>It confirms that the phone you are holding is talking to the Mac you are looking at. It does not encrypt anything. See <a class="lnk" href="#/security">Privacy & Security</a>.</p></div>
+    <div class="callout plain"><b>After that</b><p>Both sides remember a secret key and reconnect without a code. Everything after the handshake is encrypted. <strong>Forget Paired Phone</strong> in the Mac menu, or <strong>Disconnect</strong> on the phone, starts over.</p></div>
 
     <h2>The Status Dot</h2>
     <div class="tbl"><table>
       <tr><th>Dot</th><th>Meaning</th><th>Tap</th></tr>
-      <tr><td>Grey</td><td>Not connected, or connected but not paired</td><td>Opens the PIN sheet</td></tr>
+      <tr><td>Grey</td><td>Not connected, or waiting to be paired</td><td>Opens the PIN sheet</td></tr>
       <tr><td>Green</td><td>Connected and paired</td><td>First tap shows "Connected to Mac" (or "Connected · no textbox"). A second tap within 4 seconds reveals <strong>Disconnect</strong> for 5 seconds.</td></tr>
     </table></div>
-    <p><strong>Disconnect</strong> on the phone forgets the pairing (it clears the saved "paired" flag). You will enter the PIN again next time.</p>
+    <p><strong>Disconnect</strong> on the phone forgets every paired Mac. You will pair again next time.</p>
 
     <h2>Mac Connection States</h2>
     <div class="tbl"><table>
       <tr><th>Menu text</th><th>Meaning</th></tr>
       <tr><td>Disconnected</td><td>No connection. The Mac keeps trying every 2 seconds unless you disconnected on purpose.</td></tr>
       <tr><td>Connecting to host:port…</td><td>Opening the WebSocket.</td></tr>
-      <tr><td>Connected (host:port)</td><td>Socket open. The Mac has sent its PIN and the current target.</td></tr>
+      <tr><td>Type #### on your phone</td><td>Pairing is waiting for the code.</td></tr>
+      <tr><td>Connected (host:port)</td><td>The phone is authenticated.</td></tr>
       <tr><td>Error: …</td><td>The connection failed. It will retry.</td></tr>
     </table></div>
 
@@ -677,12 +678,13 @@ npm run dev</code></pre>
       <div class="row"><div>Shows the HUD. Menu bar mark waves.</div><div>Opens the microphone. Voice detector and live recogniser run.</div></div>
       <div class="row"><div></div><div><span class="arr">← replace_last</span> <code>raw:true</code>, e.g. "refactor the" (live words)</div></div>
       <div class="row"><div>Types the words and a trailing <code>...</code> marker.</div><div></div></div>
-      <div class="row"><div></div><div>You pause. The voice detector closes a segment. Parakeet cleans it.</div></div>
-      <div class="row"><div></div><div><span class="arr">← replace_last</span> <code>word_backspaces:n</code>, text "Refactor the ScrollRail. "</div></div>
-      <div class="row"><div>Deletes the n live words (Option+Backspace), then pastes the clean sentence.</div><div></div></div>
+      <div class="row"><div></div><div>You pause. <span class="arr">← speech</span> <code>active:false</code>, then <span class="arr">← processing</span> <code>active:true</code>. Parakeet cleans the segment.</div></div>
+      <div class="row"><div>Menu bar mark: loader.</div><div></div></div>
+      <div class="row"><div></div><div><span class="arr">← sync</span> <code>final:true</code>, the whole text so far, then <span class="arr">← processing</span> <code>active:false</code></div></div>
+      <div class="row"><div>Fixes only what changed, then shows the tick and goes back to the waves.</div><div></div></div>
       <div class="row"><div>You press <kbd>⌥Space</kbd> again.</div><div></div></div>
       <div class="row"><div><span class="arr">stop →</span> <code>{id}</code></div><div>Stops the mic, flushes the last segment, decodes it.</div></div>
-      <div class="row"><div>Menu bar mark: loader.</div><div><span class="arr">← status</span> <code>finalizing</code></div></div>
+      <div class="row"><div></div><div><span class="arr">← status</span> <code>finalizing</code></div></div>
       <div class="row"><div></div><div><span class="arr">← replace_last</span> final segment, then <span class="arr">commit</span> (empty text, <code>final:true</code>), <span class="arr">status</span> <code>idle</code></div></div>
       <div class="row"><div>Removes the <code>...</code> marker. Mark runs into the tick, then rests.</div><div></div></div>
     </div>
@@ -711,8 +713,9 @@ npm run dev</code></pre>
     <h2>Ending Cases</h2>
     <div class="tbl"><table>
       <tr><th>Case</th><th>Result</th></tr>
-      <tr><td>You speak, then stop</td><td>Final segment typed, <code>...</code> removed, loader then tick in the menu bar.</td></tr>
-      <tr><td>You toggle on and off without speaking</td><td>Nothing typed, no loader.</td></tr>
+      <tr><td>You pause mid-dictation</td><td>Loader while the chunk is cleaned, tick once it is typed.</td></tr>
+      <tr><td>You speak, then stop</td><td>Anything not yet cleaned is typed, with loader then tick. If nothing is left, no loader.</td></tr>
+      <tr><td>Silence or background noise</td><td>Nothing typed, no loader; the mark stays listening.</td></tr>
       <tr><td>No text box focused</td><td>Nothing is typed and the menu bar mark stays in its grey "no text box" state.</td></tr>
       <tr><td>The phone disconnects mid-dictation</td><td>Session cancelled, <code>...</code> removed, HUD hidden.</td></tr>
       <tr><td>You press Return in the target app</td><td>The Mac sends <code>clear</code> so the phone starts a fresh transcript.</td></tr>
@@ -821,7 +824,8 @@ npm run dev</code></pre>
     <div class="tbl"><table>
       <tr><th>Item</th><th>Behaviour</th></tr>
       <tr><td>Status line</td><td>Greyed text: Disconnected, Connecting to…, Connected (…), Error: …</td></tr>
-      <tr><td>Pairing PIN: ####</td><td>Click to generate a new PIN (and send it to the phone if connected).</td></tr>
+      <tr><td>Pairing PIN: ####</td><td>Shown only while pairing. Type it on the phone.</td></tr>
+      <tr><td>Forget Paired Phone</td><td>Removes the saved key so you can pair again.</td></tr>
       <tr><td>Grant Accessibility Permission…</td><td>Only shown while permission is missing. Opens the Accessibility settings pane.</td></tr>
       <tr><td>Push-to-Talk (Hold ⌥Space)</td><td>Trigger choice, checkmarked when active.</td></tr>
       <tr><td>Tap-to-Toggle (Press ⌥Space)</td><td>Trigger choice. This is the default.</td></tr>
@@ -835,7 +839,7 @@ npm run dev</code></pre>
     <ul>
       <li>The WebSocket client, Bonjour discovery, hotkey manager, paste manager and HUD controller.</li>
       <li>The <code>SessionTracker</code> that decides which incoming messages are valid.</li>
-      <li>Settings: <code>selectedMode</code>, <code>polishEnabled</code>, <code>triggerType</code>, <code>pairingPin</code>.</li>
+      <li>Settings: <code>selectedMode</code>, <code>polishEnabled</code>, <code>triggerType</code>.</li>
       <li>Two background polls: Accessibility permission (every 1.5 s until granted) and focus (every 1 s while connected).</li>
       <li>A rolling log of the last 250 events, used by the Debug Inspector.</li>
     </ul>
@@ -962,7 +966,6 @@ npm run dev</code></pre>
       <p>1. Press <kbd>⌥</kbd><kbd>Space</kbd>, wait a few words, press it again: the loader shows, then the tick.</p>
       <p>2. Set <strong>Text box</strong> to <em>None</em> and dictate: the mark stays grey and nothing is typed.</p>
       <p>3. Untick <em>I say something</em>, then start and stop: no loader, because nothing was typed.</p>
-      <p>4. Drag <em>Processing time</em> under 0.4 s: it finishes before the 0.35 s buffer, so the loader never flashes.</p>
       <p>5. Set <strong>Accessibility</strong> to <em>Missing</em>: amber, with a shake.</p>
     </div></div>
 
@@ -988,21 +991,19 @@ npm run dev</code></pre>
     </ol>
 
     <h2>When the Loader Shows</h2>
-    <p>The loader means "your text is being processed and typed". It must never appear when nothing is happening, so it has strict rules:</p>
+    <p>The loader means "your words are being cleaned up", and the tick means "they are in the text box".</p>
     <div class="callout"><b>Rules</b><div>
-      <p><strong>Show the loader only when</strong> text was actually typed into a focused text box during this dictation, <em>and</em> the dictation then ended and went into final processing, <em>and</em> that processing lasts longer than a short buffer (0.35 s).</p>
-      <p><strong>Do not show it</strong> if you toggled on and off with no transcript, if there was no text box, or while the phone is still listening.</p>
+      <p><strong>Show the loader</strong> when you pause and there are live words waiting to be cleaned, during dictation or after you stop it.</p>
+      <p><strong>Stay on the waves</strong> while you are talking, even if an earlier chunk is still processing, and when there is nothing to paste.</p>
     </div></div>
     <div class="tbl"><table>
       <tr><th>Condition</th><th>Outcome</th></tr>
-      <tr><td>Nothing was typed this session (<code>sessionTyped</code> is false)</td><td>No loader.</td></tr>
-      <tr><td>Processing ends in under 0.35 s</td><td>No loader, to avoid a flash.</td></tr>
-      <tr><td>Loader is showing</td><td>It keeps running while the phone is still finalising <em>or</em> the Mac is still typing (<code>pasteManager.isBusy</code>).</td></tr>
-      <tr><td>Both are finished</td><td>The ring's moving arc runs on into the tick.</td></tr>
-      <tr><td>Tick is complete</td><td>Hold it 0.7 s, then return to the ready look.</td></tr>
-      <tr><td>Still working after 12 s</td><td>Safety stop: jump to the tick and block the loader from restarting for that session, so it can never spin forever.</td></tr>
+      <tr><td>The phone reports speech</td><td>Waves. A loader or tick in progress is dropped.</td></tr>
+      <tr><td>A pause with words to clean</td><td>Loader until the phone is done and the Mac has finished typing, then the tick.</td></tr>
+      <tr><td>The chunk comes out blank</td><td>No tick; back to the waves.</td></tr>
+      <tr><td>Tick is complete</td><td>Hold it 0.7 s, then back to listening or ready.</td></tr>
+      <tr><td>Still working after 12 s</td><td>Safety stop: jump to the tick so it can never spin forever.</td></tr>
     </table></div>
-    <p>The tick therefore maps to the real "text pasted" moment and the loader's length equals the real processing time.</p>
 
     <h2>How It Is Drawn</h2>
     <ul>
@@ -1057,7 +1058,7 @@ npm run dev</code></pre>
     <h3>Latency summary</h3>
     <p>Two figures are measured: <code>First partial: N ms</code> (from your start press to the first words) and <code>Commit (source): N ms after stop</code> (from the stop press to the final text).</p>
     <h3>Use it with the mock phone</h3>
-    <p>Run <code>python3 tools/mock_pixel.py</code>, then click <strong>USB (127.0.0.1)</strong>. The mock plays sample phrases so you can test the Mac app without a phone: press <kbd>⌥Space</kbd> or <strong>Test Start</strong>. See <a class="lnk" href="#/tools">Tools & Testing</a>.</p>
+    <p><code>tools/mock_pixel.py</code> does not yet support the pairing handshake, so use a real phone.</p>
   </div>
 </section>
 <section class="page" id="p-android-service">
@@ -1105,14 +1106,13 @@ npm run dev</code></pre>
       <tr><td><code>stop</code></td><td>If the id matches the active session: set Finalizing, tell the Mac, finish decoding.</td></tr>
       <tr><td><code>config</code></td><td>Remember the mode, reply <code>status: ready</code>.</td></tr>
       <tr><td><code>target</code></td><td>Store focused, label and app for the on-screen target line.</td></tr>
-      <tr><td><code>pair_info</code></td><td>Store the PIN to check against what the person types.</td></tr>
       <tr><td><code>clear</code></td><td>Clear the on-screen transcript only. Nothing is sent back.</td></tr>
     </table></div>
 
     <h2>UI State</h2>
-    <p>The service publishes one <code>StateFlow&lt;ServiceUiState&gt;</code>. The Compose UI simply collects it. Fields include: running, local IP, Bonjour status, client status, phone state, mode, model readiness and status text, target focused/label/app, Mac PIN, paired flag, live text, voice level, nine voice bands, and the last 120 log lines.</p>
-    <h3>Pairing flag</h3>
-    <p>Whether the phone has been paired is stored in <code>SharedPreferences("pixmickey_prefs")</code> as <code>is_paired</code>. The UI treats the phone as connected only if a Mac is connected <strong>and</strong> this flag is true.</p>
+    <p>The service publishes one <code>StateFlow&lt;ServiceUiState&gt;</code>. The Compose UI simply collects it. Fields include: running, local IP, Bonjour status, client status, phone state, mode, model readiness and status text, target focused/label/app, pairing code, paired flag, live text, voice level, nine voice bands, and the last 120 log lines.</p>
+    <h3>Pairing keys</h3>
+    <p><code>PhoneHandshake.kt</code> runs the handshake and <code>PrefsPairingStore</code> keeps one secret per paired Mac in app-private preferences. The UI treats the phone as connected only when the current connection is authenticated.</p>
   </div>
 </section>
 
@@ -1154,24 +1154,20 @@ npm run dev</code></pre>
     <p>Segments shorter than 1 600 samples (0.1 s) are discarded. The rest go into a queue.</p>
 
     <h2>4. Cleaned Sentences (Parakeet)</h2>
-    <p>A worker takes segments from the queue <strong>one at a time</strong> and transcribes each with Parakeet TDT. The result is added to the session's transcript and sent to the Mac:</p>
-<pre><code>{"type":"replace_last","id":"6f1c","seq":7,"backspaces":0,
- "word_backspaces":3,"text":"Refactor the ScrollRail component. "}</code></pre>
+    <p>A worker takes segments from the queue <strong>one at a time</strong> and transcribes each with Parakeet TDT. The result is added to the session's transcript and the whole text is sent to the Mac:</p>
+<pre><code>{"type":"sync","id":"6f1c","seq":7,
+ "text":"Refactor the ScrollRail component. ","final":true}</code></pre>
     <p>The text ends in a space so the next sentence can follow directly.</p>
 
     <h2>5. Live Words (Zipformer)</h2>
-    <p>In Hybrid mode, every chunk is also fed to a streaming Zipformer. After each decode step it has a running transcript. To avoid flicker, Mickey <strong>holds back the last word</strong> (it is still being revised) and emits only newly stable words, lower-cased, as a raw edit:</p>
-<pre><code>{"type":"replace_last","id":"6f1c","seq":5,"backspaces":0,
- "text":"refactor the ","raw":true}</code></pre>
-    <p>It counts how many live words it has sent. When Parakeet's cleaned sentence for that stretch arrives, that count goes into <code>word_backspaces</code> so the Mac removes exactly those words, and the Zipformer stream is reset for the next phrase.</p>
-    <p>When there is a change but nothing newly stable, a plain <code>partial</code> with the full live text is sent instead. It updates the HUD but types nothing.</p>
+    <p>In Hybrid mode, every chunk is also fed to a streaming Zipformer. Its running transcript is added after the cleaned text and sent as another <code>sync</code>, without <code>final</code>. The Mac compares it with what it has typed and fixes only the difference. The Zipformer stream is reset when Parakeet's cleaned sentence arrives.</p>
 
     <h2>6. Finishing</h2>
     <ol>
       <li>Stop the microphone and reset the meters. Stop the live stream.</li>
       <li>Tell the Mac <code>status: finalizing</code>.</li>
       <li><code>VadChunker.finish()</code> pads and flushes the last window, drains any remaining segment, closes the queue and waits for the worker to finish decoding.</li>
-      <li>Send <code>commit</code> with <code>final:true</code>. In the normal path the text was already delivered by <code>replace_last</code>, so this commit has <strong>empty text</strong> and source <code>parakeet</code>. It exists to close the session.</li>
+      <li>Send <code>commit</code> with <code>final:true</code>. In the normal path the text was already delivered by <code>sync</code>, so this commit has <strong>empty text</strong> and source <code>parakeet</code>. It exists to close the session.</li>
       <li>Send <code>status: idle</code>, release the wake lock, update the notification.</li>
     </ol>
     <p>If Parakeet produced nothing but a built-in recogniser partial exists, that partial is committed with source <code>mlkit_fallback</code>.</p>
@@ -1299,23 +1295,23 @@ tokens.txt</code></pre>
 </section>
 <section class="page" id="p-protocol">
   <div class="eyebrow"></div>
-  <div class="vbadge">Protocol v1</div>
+  <div class="vbadge">Protocol v2</div>
   <h1 class="ptitle">Message Reference</h1>
   <p class="pdesc">Every message the Mac and phone exchange, with every field. This is everything you need to write a compatible client or receiver.</p>
   <div class="dc">
     <h2>Transport</h2>
     <div class="tbl"><table>
       <tr><th>Item</th><th>Value</th></tr>
-      <tr><td>Protocol</td><td>WebSocket over TCP, plain <code>ws://</code> (no TLS)</td></tr>
+      <tr><td>Protocol</td><td>WebSocket over TCP; frames are encrypted with AES-256-GCM after the handshake</td></tr>
       <tr><td>Port</td><td><code>8765</code></td></tr>
       <tr><td>Roles</td><td>The <strong>phone is the server</strong>. The <strong>Mac is the client</strong>.</td></tr>
-      <tr><td>Framing</td><td>One JSON object per <strong>text</strong> frame, UTF-8.</td></tr>
+      <tr><td>Framing</td><td>Handshake: one JSON object per <strong>text</strong> frame. Afterwards: each JSON object encrypted and base64-encoded.</td></tr>
       <tr><td>Wi-Fi discovery</td><td>Bonjour / mDNS service type <code>_pixmickey._tcp</code>, instance name <code>Mickey-&lt;model&gt;</code>.</td></tr>
       <tr><td>USB</td><td><code>adb forward tcp:8765 tcp:8765</code>, then connect to <code>ws://127.0.0.1:8765</code>.</td></tr>
       <tr><td>Keep-alive</td><td>Server sends WebSocket pings every 15 s; timeout 30 s.</td></tr>
-      <tr><td>Concurrency</td><td>One client at a time; a new client replaces the old.</td></tr>
+      <tr><td>Concurrency</td><td>One authenticated client at a time. An unauthenticated one never displaces it.</td></tr>
     </table></div>
-    <div class="callout warn"><b>Heads up</b><p>The older <code>protocol/PROTOCOL.md</code> only describes the first version of the protocol. It does not list <code>target</code>, <code>pair_info</code>, <code>clear</code>, <code>remote_start</code>, <code>word_backspaces</code>, <code>raw</code> or <code>final</code>. This page matches the code.</p></div>
+    <div class="callout plain"><b>Handshake</b><p><code>hello</code>, <code>hello_ack</code>, <code>pair_reveal</code> (first time only), then an encrypted <code>auth</code> each way. Fields and key derivation are in <code>protocol/PROTOCOL.md</code>.</p></div>
 
     <h2>Mac → Phone</h2>
     <h3><code>start</code></h3>
@@ -1343,9 +1339,7 @@ tokens.txt</code></pre>
       <tr><td><code>app</code></td><td>string</td><td>Lower-case frontmost app name. Optional (defaults to empty).</td></tr>
     </table></div>
     <p>Sent on connect and then whenever it changes.</p>
-    <h3><code>pair_info</code></h3>
-<pre><code>{"type":"pair_info","pin":"4827"}</code></pre>
-    <p>The Mac's current pairing PIN. Sent on connect and when the PIN is regenerated.</p>
+
     <h3><code>clear</code></h3>
 <pre><code>{"type":"clear"}</code></pre>
     <p>The user pressed Return, so the message was probably sent. The phone clears its displayed transcript. It sends nothing back.</p>
@@ -1382,6 +1376,13 @@ tokens.txt</code></pre>
       <tr><td><code>source</code></td><td>string</td><td><code>parakeet</code>, <code>mlkit</code> or <code>mlkit_fallback</code>.</td></tr>
       <tr><td><code>final</code></td><td>bool</td><td>Defaults to <code>true</code>. <code>true</code> ends the session; <code>false</code> inserts the text and continues.</td></tr>
     </table></div>
+    <h3><code>sync</code></h3>
+<pre><code>{"type":"sync","id":"6f1c","seq":4,"text":"Full text so far. ","final":true}</code></pre>
+    <p>The whole text of this dictation. The Mac types only the difference. <code>final</code> means it ends on a cleaned chunk.</p>
+    <h3><code>speech</code> and <code>processing</code></h3>
+<pre><code>{"type":"speech","id":"6f1c","active":false}
+{"type":"processing","id":"6f1c","active":true}</code></pre>
+    <p>Whether you are talking, and whether a finished chunk is being transcribed. They drive the menu bar mark.</p>
     <h3><code>remote_start</code></h3>
 <pre><code>{"type":"remote_start","id":"b33e1c07","mode":"hybrid"}</code></pre>
     <p>The user tapped the microphone on the phone. The Mac adopts this id as the active session.</p>
@@ -1393,8 +1394,9 @@ tokens.txt</code></pre>
     <div class="tbl"><table>
       <tr><th>Direction</th><th><code>type</code></th><th>Carries session id?</th><th>Carries seq?</th></tr>
       <tr><td>Mac → Phone</td><td><code>start</code>, <code>stop</code></td><td>Yes</td><td>No</td></tr>
-      <tr><td>Mac → Phone</td><td><code>config</code>, <code>target</code>, <code>pair_info</code>, <code>clear</code></td><td>No</td><td>No</td></tr>
-      <tr><td>Phone → Mac</td><td><code>partial</code>, <code>replace_last</code>, <code>commit</code></td><td>Yes</td><td>Yes</td></tr>
+      <tr><td>Mac → Phone</td><td><code>config</code>, <code>target</code>, <code>clear</code></td><td>No</td><td>No</td></tr>
+      <tr><td>Phone → Mac</td><td><code>sync</code>, <code>partial</code>, <code>replace_last</code>, <code>commit</code></td><td>Yes</td><td>Yes</td></tr>
+      <tr><td>Phone → Mac</td><td><code>speech</code>, <code>processing</code></td><td>Yes</td><td>No</td></tr>
       <tr><td>Phone → Mac</td><td><code>remote_start</code>, <code>error</code></td><td>Yes (error: optional)</td><td>No</td></tr>
       <tr><td>Phone → Mac</td><td><code>status</code></td><td>No</td><td>No</td></tr>
     </table></div>
@@ -1404,7 +1406,7 @@ tokens.txt</code></pre>
 
 <section class="page" id="p-protocol-sessions">
   <div class="eyebrow"></div>
-  <div class="vbadge">Protocol v1</div>
+  <div class="vbadge">Protocol v2</div>
   <h1 class="ptitle">Sessions & Errors</h1>
   <p class="pdesc">The rules that keep two devices in step: session ids, sequence numbers, ordering, error codes, and a full worked example.</p>
   <div class="dc">
@@ -1420,12 +1422,12 @@ tokens.txt</code></pre>
     <h2>Worked Example</h2>
     <div class="seq">
       <div class="row hd"><div>Mac</div><div>Phone</div></div>
-      <div class="row"><div><span class="arr">pair_info →</span> <code>{"pin":"4827"}</code></div><div></div></div>
+      <div class="row"><div><span class="arr">hello →</span></div><div><span class="arr">← hello_ack</span>, then <code>auth</code> both ways; all below is encrypted</div></div>
       <div class="row"><div><span class="arr">target →</span> <code>{"focused":true,"label":"dictating in notes...","app":"notes"}</code></div><div><span class="arr">← status</span> <code>ready</code></div></div>
       <div class="row"><div><span class="arr">start →</span> <code>{"id":"a1b2c3d4","mode":"hybrid"}</code></div><div><span class="arr">← status</span> <code>listening</code></div></div>
-      <div class="row"><div></div><div><span class="arr">← replace_last</span> seq 1 <code>raw</code> "hello "</div></div>
-      <div class="row"><div></div><div><span class="arr">← replace_last</span> seq 2 <code>raw</code> "world "</div></div>
-      <div class="row"><div></div><div><span class="arr">← replace_last</span> seq 3 <code>word_backspaces:2</code> "Hello, world. "</div></div>
+      <div class="row"><div></div><div><span class="arr">← sync</span> seq 1 "hello "</div></div>
+      <div class="row"><div></div><div><span class="arr">← sync</span> seq 2 "hello world "</div></div>
+      <div class="row"><div></div><div><span class="arr">← sync</span> seq 3 <code>final:true</code> "Hello, world. "</div></div>
       <div class="row"><div><span class="arr">stop →</span> <code>{"id":"a1b2c3d4"}</code></div><div><span class="arr">← status</span> <code>finalizing</code></div></div>
       <div class="row"><div></div><div><span class="arr">← commit</span> seq 4 <code>text:"" final:true</code></div></div>
       <div class="row"><div></div><div><span class="arr">← status</span> <code>idle</code></div></div>
@@ -1441,15 +1443,12 @@ tokens.txt</code></pre>
 
     <h2>What Is Not Guaranteed</h2>
     <ul>
-      <li><strong>Versioning.</strong> There is no version handshake yet. A suggested next step is a <code>hello</code> message with a protocol version, sent by both sides on connect.</li>
-      <li><strong>Authentication.</strong> The PIN is checked on the phone against a value the Mac sent over the same unencrypted channel. See <a class="lnk" href="#/security">Privacy & Security</a>.</li>
+      <li><strong>Version negotiation.</strong> <code>hello</code> carries a version, and mismatched apps simply fail to connect. Update both together.</li>
       <li><strong>Delivery.</strong> TCP gives ordering within a connection; there are no acknowledgements or resends across reconnects.</li>
     </ul>
 
     <h2>Testing Without a Phone</h2>
-<pre><code>python3 tools/mock_pixel.py            <span class="c"># listens on 127.0.0.1:8765</span>
-python3 tools/mock_pixel.py --host 0.0.0.0 --port 8765</code></pre>
-    <p>The mock implements a small WebSocket server (RFC 6455 text frames, no libraries) and plays sample phrases. Then in the Mac app's Debug Inspector, click <strong>USB (127.0.0.1)</strong>.</p>
+    <p><code>tools/mock_pixel.py</code> still speaks protocol v1, so the current Mac app cannot connect to it until it learns the handshake.</p>
   </div>
 </section>
 
@@ -1471,8 +1470,8 @@ python3 tools/mock_pixel.py --host 0.0.0.0 --port 8765</code></pre>
     <ol>
       <li>Run a WebSocket server on TCP <code>8765</code>.</li>
       <li>Advertise <code>_pixmickey._tcp</code> over Bonjour.</li>
-      <li>On a new connection, send <code>{"type":"status","state":"ready","mode":"hybrid"}</code>.</li>
-      <li>On <code>pair_info</code>, remember the PIN and let the user type it. (Optional but expected.)</li>
+      <li>Implement the handshake in <code>protocol/PROTOCOL.md</code> (see <code>PhoneHandshake.kt</code>). Every message below is encrypted.</li>
+      <li>Once the Mac is authenticated, send <code>{"type":"status","state":"ready","mode":"hybrid"}</code>.</li>
       <li>On <code>start</code>: open the microphone, send <code>status: listening</code>, then send <code>replace_last</code> messages with text as you recognise it (increasing <code>seq</code>).</li>
       <li>On <code>stop</code>: send <code>status: finalizing</code>, flush the recogniser, send any last text, then <code>commit</code> with <code>final:true</code> and <code>status: idle</code>.</li>
     </ol>
@@ -1516,12 +1515,11 @@ listener.start(queue: .main)
     </ul>
 
     <h2>Minimum Viable Receiver</h2>
-    <p>A complete, tiny receiver in Python that connects to a phone, starts a dictation and prints what it hears. Install <code>websockets</code> first (<code>pip install websockets</code>):</p>
+    <p>The shape of a receiver in Python. It leaves out the handshake and encryption, so it will not connect to the current phone app as written; <code>Pairing.swift</code> is the reference. It uses <code>websockets</code> (<code>pip install websockets</code>):</p>
 <pre><code><span class="k">import</span> asyncio, json, uuid, websockets
 
 <span class="k">async def</span> main(host="127.0.0.1"):
     <span class="k">async with</span> websockets.connect(f"ws://{host}:8765") <span class="k">as</span> ws:
-        <span class="k">await</span> ws.send(json.dumps({"type": "pair_info", "pin": "4827"}))
         <span class="k">await</span> ws.send(json.dumps({"type": "target", "focused": True,
                                      "label": "dictating in terminal...", "app": "terminal"}))
         sid = uuid.uuid4().hex[:8]
@@ -1529,7 +1527,7 @@ listener.start(queue: .main)
                                      "polish": False, "trigger": "toggle"}))
         <span class="k">async for</span> raw <span class="k">in</span> ws:
             msg = json.loads(raw)
-            <span class="k">if</span> msg["type"] <span class="k">in</span> ("replace_last", "commit") <span class="k">and</span> msg.get("id") == sid:
+            <span class="k">if</span> msg["type"] <span class="k">in</span> ("sync", "commit") <span class="k">and</span> msg.get("id") == sid:
                 print(msg.get("text", ""), end="", flush=True)   <span class="c"># type this into the focused app</span>
             <span class="k">if</span> msg["type"] == "commit" <span class="k">and</span> msg.get("final", True):
                 <span class="k">break</span>
@@ -1819,7 +1817,8 @@ cp "$OUT/Assets.car" "$OUT/AppIcon.icns" "$APP/Contents/Resources/"</code></pre>
       <tr><td>Mac says Disconnected and never finds the phone</td><td>Different Wi-Fi networks, a guest network that isolates devices, or Local Network access denied.</td><td>Put both on the same normal network. On the Mac: System Settings → Privacy & Security → Local Network → allow Mickey. Or use USB.</td></tr>
       <tr><td>USB fails</td><td>Port forward missing.</td><td>Run <code>adb forward tcp:8765 tcp:8765</code> with the phone attached and the app open.</td></tr>
       <tr><td>Connects, but the phone dot stays grey</td><td>Not paired yet.</td><td>Tap the dot and enter the PIN from the Mac menu.</td></tr>
-      <tr><td>Wrong PIN every time</td><td>The Mac menu PIN changed (new launch or you clicked it).</td><td>Read the current "Pairing PIN" in the menu. It is only sent when connected, so reconnect first.</td></tr>
+      <tr><td>Wrong PIN every time</td><td>The code changes with each new connection.</td><td>Read the current "Pairing PIN" in the Mac menu.</td></tr>
+      <tr><td>Connects and drops every few seconds</td><td>One app is older than the other.</td><td>Update both together.</td></tr>
       <tr><td>Connection keeps flipping</td><td>Two Mac apps or an old build still running.</td><td>Quit every copy (<code>killall PixMickey</code> for the old build). The phone accepts only one Mac.</td></tr>
     </table></div>
 
@@ -1838,7 +1837,7 @@ cp "$OUT/Assets.car" "$OUT/AppIcon.icns" "$APP/Contents/Resources/"</code></pre>
       <tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr>
       <tr><td>Icon still looks like the old mic</td><td>The old app is still running.</td><td>Quit it, then open <code>Mickey.app</code>.</td></tr>
       <tr><td>Loader never ends</td><td>This was a real bug (the phone state was never reset to idle after a dictation). It is fixed; the loader now also has a 12 s safety stop.</td><td>Update to the current build.</td></tr>
-      <tr><td>Loader appears when nothing was typed</td><td>Should not happen: it needs text typed in this session.</td><td>Report with the Debug Inspector log.</td></tr>
+      <tr><td>Loader appears when nothing was typed</td><td>Noise can be picked up as a live word and then come out blank.</td><td>Raise the Background noise setting.</td></tr>
       <tr><td>Wrong or old app icon in the Dock</td><td>Icon cache.</td><td><code>killall Dock</code>, <code>killall Finder</code>.</td></tr>
     </table></div>
 
@@ -1990,7 +1989,6 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
     <h2>Getting Set Up</h2>
     <ol>
       <li>Follow the <a class="lnk" href="#/setup">Setup Guide</a> to build both apps.</li>
-      <li>Run <code>python3 tools/mock_pixel.py</code> if you do not want a phone while working on the Mac app.</li>
       <li>Run <code>cd mac &amp;&amp; swift test</code> before you push Mac changes.</li>
       <li>Run <code>cd tools/ui-preview &amp;&amp; npm run build</code> before you push preview changes.</li>
     </ol>
@@ -2005,7 +2003,7 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
       <tr><td>Android unit tests for <code>MacCommand</code>, <code>PixelMessages</code>, <code>SpeechSettings</code></td><td><code>android/app/src/test</code></td><td>Small</td></tr>
       <tr><td>Update <code>protocol/PROTOCOL.md</code> to match the Message Reference</td><td><code>protocol/</code></td><td>Small</td></tr>
       <tr><td>Add a protocol version handshake (<code>hello</code>)</td><td>Both apps</td><td>Medium</td></tr>
-      <tr><td>Real authentication for the connection</td><td>Both apps</td><td>Medium to large</td></tr>
+      <tr><td>Update <code>mock_pixel.py</code> to protocol v2</td><td><code>tools/</code></td><td>Small to medium</td></tr>
       <tr><td>Implement "polish" (clean-up after dictation)</td><td>Phone</td><td>Medium</td></tr>
       <tr><td>Language selection and more models</td><td><code>ModelManager.kt</code></td><td>Medium</td></tr>
       <tr><td>iPhone dictator</td><td>New <code>ios/</code> project</td><td>Large</td></tr>
@@ -2072,14 +2070,14 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
       <tr><th>Item</th><th>Detail</th></tr>
       <tr><td>Mac</td><td>Sign with a Developer ID, notarize, and ship a <code>.zip</code> or <code>.dmg</code> on GitHub Releases. Without this, every user sees the "unidentified developer" warning.</td></tr>
       <tr><td>Android</td><td>Create a release keystore (keep it private), enable shrinking if wanted, build a signed APK, and attach it to the release. Consider F-Droid or Play later.</td></tr>
-      <tr><td>Versioning</td><td>Use one version for both apps while the protocol is v1. Tag releases.</td></tr>
+      <tr><td>Versioning</td><td>Use one version for both apps while the protocol is v2. Tag releases.</td></tr>
       <tr><td>CI</td><td>A GitHub Actions workflow that builds the Mac app, runs <code>swift test</code>, builds the debug APK, and builds the preview.</td></tr>
     </table></div>
 
     <h2>Product Claims</h2>
     <ul>
       <li>Say "speech recognition runs on your phone". Do not say "nothing ever touches the network": models download once, and the fallback engine may use the network on phones without an on-device recogniser.</li>
-      <li>Be upfront that the pairing PIN is not strong security (see <a class="lnk" href="#/security">Privacy & Security</a>), or fix it first.</li>
+      <li>Say that the connection is encrypted and paired, but has not had an outside security review (see <a class="lnk" href="#/security">Privacy & Security</a>).</li>
       <li>State supported platforms exactly: Android 12 or later (tested on Pixel), macOS 14 or later.</li>
     </ul>
 
@@ -2124,19 +2122,17 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
     </table></div>
 
     <h2>Honest Limits</h2>
-    <div class="callout warn"><b>Read this</b><p>The current connection is not authenticated or encrypted. It is designed for your own devices on a network you trust.</p></div>
+    <div class="callout plain"><b>How the connection is protected</b><p>The phone obeys only a Mac you approved, and traffic between them is encrypted (P-256 key exchange, AES-256-GCM).</p></div>
     <ul>
-      <li><strong>Plain WebSocket.</strong> Messages (including your transcribed words) travel unencrypted on the local network.</li>
-      <li><strong>The PIN is a pairing step, not a lock.</strong> The Mac sends its PIN to the phone over the same connection, and the phone checks what you typed against it in its own screen. The phone's server itself accepts commands from any client that connects to port 8765.</li>
-      <li><strong>What that means.</strong> On a shared network (café, office, dormitory), another device could connect to the phone and start a dictation, then read the transcript. The Android microphone indicator and the service notification would show it, but it would not be blocked.</li>
-      <li><strong>Mitigations today.</strong> Use a trusted network, or USB. Watch for the microphone indicator.</li>
-      <li><strong>A proper fix</strong> would add a shared secret established at pairing and required on every connection (and ideally encryption). It is the most valuable security task on the roadmap.</li>
+      <li><strong>Pairing.</strong> The 4-digit code is derived from the key exchange, so a device sitting in the middle would show a different code.</li>
+      <li><strong>Saved keys.</strong> The Mac keeps its key in a file only your user can read; the phone keeps its keys in app-private storage.</li>
+      <li><strong>Limits.</strong> This is custom protocol code that has not had an outside review. Devices on the same network can still see that the two are talking, and can disrupt the connection.</li>
     </ul>
 
     <h2>Other Things to Know</h2>
     <ul>
       <li><strong>Clipboard.</strong> The Mac briefly replaces your clipboard to paste text, then restores it. A clipboard manager may see the dictated text.</li>
-      <li><strong>Logs.</strong> The phone writes protocol messages (with text) to logcat, and keeps the last 120 lines in memory. The Mac keeps the last 250 events in memory and writes focus decisions (app names, timestamps) to <code>/tmp/pixmickey-focus.log</code>.</li>
+      <li><strong>Logs.</strong> The phone writes messages (with text) to logcat, and keeps the last 120 lines in memory. The Mac keeps the last 250 events in memory and also writes <strong>dictated text</strong> to <code>/tmp/pixmickey-live.log</code>.</li>
       <li><strong>Accessibility is powerful.</strong> Any app with this permission can read other apps' interface elements and observe key events. Mickey only acts on <kbd>⌥Space</kbd>, Return, and the focused element. The source is open so you can check.</li>
       <li><strong>Fallback engine.</strong> On a phone with no on-device recogniser, Android's built-in recogniser may use the network. Hybrid and Parakeet modes do not.</li>
     </ul>
@@ -2199,11 +2195,10 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
       <tr><td>Launch intro, app icons, rename to Mickey</td><td>Built</td></tr>
       <tr><td>Mode picker, polish</td><td>In protocol and Debug Inspector; not in the main menu; polish not implemented</td></tr>
       <tr><td>HUD in the Mickey palette</td><td>Not restyled</td></tr>
-      <tr><td>Connection authentication and encryption</td><td>Not built</td></tr>
-      <tr><td>Protocol version handshake</td><td>Not built</td></tr>
+      <tr><td>Connection authentication and encryption</td><td>Built; not externally reviewed</td></tr>
       <tr><td>Configurable hotkey</td><td>Not built</td></tr>
       <tr><td>Signed and notarized releases, CI</td><td>Not built</td></tr>
-      <tr><td>Android tests</td><td>None</td></tr>
+      <tr><td>Android tests</td><td>Handshake only</td></tr>
       <tr><td>iPhone dictator, Windows/Linux receiver</td><td>Not started. Open for contributors.</td></tr>
     </table></div>
 
@@ -2211,7 +2206,7 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
     <ul>
       <li>The phone's setup buttons (grant permission, download) use fully rounded shapes, unlike the 4 px / 8 px language elsewhere.</li>
       <li>The Android notification channel is still named "PixMickey Dictation Service" in system settings.</li>
-      <li><code>protocol/PROTOCOL.md</code> is out of date; this documentation is the current reference.</li>
+      <li><code>tools/mock_pixel.py</code> still speaks protocol v1.</li>
       <li>Internal identifiers still say PixMickey (see <a class="lnk" href="#/project-structure">Project Structure</a>).</li>
       <li>The Mac HUD uses the old colour tokens.</li>
     </ul>
@@ -2563,7 +2558,7 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
   function input(k, v) {
     D.override = null; D[k] = v;
     if ((k === "conn" || k === "ax") && D.dict !== "idle") { cancel("Connection or permission changed: session cancelled, loader cleared."); }
-    if (k === "conn") { log("WS", v === "connected" ? "Connected (127.0.0.1:8765)" : v === "connecting" ? "Connecting to 127.0.0.1:8765..." : "Disconnected"); if (v === "connected") { log("-> Pixel", '{"type":"pair_info","pin":"' + D.pin + '"}'); log("-> Pixel", '{"type":"target","focused":' + D.textbox + ',"label":"' + (D.textbox ? "dictating in notes..." : "no textbox") + '"}'); } }
+    if (k === "conn") { log("WS", v === "connected" ? "Connected (127.0.0.1:8765)" : v === "connecting" ? "Connecting to 127.0.0.1:8765..." : "Disconnected"); if (v === "connected") { log("-> Pixel", '{"type":"target","focused":' + D.textbox + ',"label":"' + (D.textbox ? "dictating in notes..." : "no textbox") + '"}'); } }
     if (k === "ax") log("SYS", "Accessibility " + (v ? "granted (auto-detected)." : "missing."));
     if (k === "textbox" && D.conn === "connected") log("-> Pixel", '{"type":"target","focused":' + v + ',"label":"' + (v ? "dictating in notes..." : "no textbox") + '"}');
     refresh();
@@ -2633,7 +2628,7 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
   }
   pop.addEventListener("click", function (e) {
     var a = e.target.closest(".pi"); if (!a || !a.dataset.a) return; var k = a.dataset.a;
-    if (k === "pin") { D.pin = ("000" + Math.floor(Math.random() * 10000)).slice(-4); log("SYS", "New pairing PIN: " + D.pin); if (D.conn === "connected") log("-> Pixel", '{"type":"pair_info","pin":"' + D.pin + '"}'); }
+    if (k === "pin") { D.pin = ("000" + Math.floor(Math.random() * 10000)).slice(-4); log("SYS", "New pairing PIN: " + D.pin); }
     else if (k === "ax") input("ax", true);
     else if (k === "ptt" || k === "toggle") { D.trigger = k; segs.forEach(function (s) { s.sync(); }); log("SYS", "Trigger: " + k); }
     else if (k === "debug") { document.querySelector(".mbd-dbg").classList.add("flash"); setTimeout(function () { document.querySelector(".mbd-dbg").classList.remove("flash"); }, 900); document.querySelector(".mbd-dbg").scrollIntoView({ behavior: "smooth", block: "nearest" }); }

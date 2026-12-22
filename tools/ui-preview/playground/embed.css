@@ -1,0 +1,16 @@
+@import url("https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght,ROND@400..700,100&display=swap");
+:root { --font-sans: "Google Sans Flex", ui-rounded, system-ui, sans-serif; }
+/* Only what a visitor should play with: no tabs, design comparisons or live mic. */
+body { background: #FCFBF7; min-height: 0; }
+.page-root { min-height: 0; padding: 20px 12px; gap: 16px; }
+.toolbar { justify-content: center; border: 0; padding: 0; }
+.toolbar-title, .toolbar-actions, .concept-meta, .mo-ind, .toolbar-controls .primary { display: none; }
+.toolbar-controls { justify-content: center; }
+.grid { display: flex; justify-content: center; }
+.concept:not(:nth-child(2)) { display: none; }
+/* dark, to sit on the docs page */
+body { background: #181818; }
+.toolbar-controls .pill-btn { background: #ffffff0f; border-color: transparent; color: #969ea8; }
+.toolbar-controls .pill-btn.active { background: #ffffff24; color: #fff; }
+.phone-green { box-shadow: 0 0 0 1px #ffffff14; }
+.toolbar-controls .pill-btn { border-radius: 0; }

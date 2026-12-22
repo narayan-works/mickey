@@ -42,10 +42,6 @@ sealed class MacCommand {
         val app: String = ""
     ) : MacCommand()
 
-    data class PairInfo(
-        val pin: String
-    ) : MacCommand()
-
     /** Mac saw Return/Enter: the message was sent, start the on-screen transcript fresh. */
     object Clear : MacCommand()
 
@@ -70,9 +66,6 @@ sealed class MacCommand {
                     app = obj.optString("app", "")
                 )
                 "clear" -> Clear
-                "pair_info" -> PairInfo(
-                    pin = obj.optString("pin", "")
-                )
                 else -> null
             }
         }
@@ -102,12 +95,28 @@ object PixelMessages {
         put("final", final)
     }.toString()
 
+    /** The user started or stopped talking. */
+    fun speech(id: String, active: Boolean): String = JSONObject().apply {
+        put("type", "speech")
+        put("id", id)
+        put("active", active)
+    }.toString()
+
+    /** A spoken chunk is being transcribed (active) or all of them are done. */
+    fun processing(id: String, active: Boolean): String = JSONObject().apply {
+        put("type", "processing")
+        put("id", id)
+        put("active", active)
+    }.toString()
+
     /** Full desired text of the dictation so far; the Mac diffs it against what it has typed. */
-    fun sync(id: String, seq: Int, text: String): String = JSONObject().apply {
+    fun sync(id: String, seq: Int, text: String, final: Boolean = false): String = JSONObject().apply {
         put("type", "sync")
         put("id", id)
         put("seq", seq)
         put("text", text)
+        // final = ends on a cleaned chunk; the Mac shows its tick
+        if (final) put("final", true)
     }.toString()
 
     fun replaceLast(
