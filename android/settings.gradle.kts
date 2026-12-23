@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PixMickeyPhone"
+rootProject.name = "MickeyPhone"
 include(":app")

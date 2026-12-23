@@ -132,7 +132,7 @@ const POP: Record<StateId, { status: string; tone: string; device: string; pin?:
 };
 
 const LOGS: Record<StateId, [string, string, string][]> = {
-  disconnected: [["", "INFO", "Browsing _pixmickey._tcp"], ["", "INFO", "No devices advertising yet"]],
+  disconnected: [["", "INFO", "Browsing _mickey._tcp"], ["", "INFO", "No devices advertising yet"]],
   connecting: [["", "INFO", "Pixel found: Pixel 9"], ["to", "-> Pixel", "hello"], ["", "INFO", "Waiting for PIN"]],
   ready_idle: [["from", "<- Pixel", "paired"], ["", "INFO", "Focus: no textbox"]],
   ready_focused: [["from", "<- Pixel", "paired"], ["", "INFO", "Focus: textbox (antigravity)"]],

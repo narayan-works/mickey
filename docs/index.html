@@ -360,7 +360,7 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
     </div>
     <div class="flowtitle">Local network (port 8765)</div>
     <div class="flow">
-      <div class="n g"><b>Bonjour discovery</b><small><code>_pixmickey._tcp</code></small></div><div class="a">+</div>
+      <div class="n g"><b>Bonjour discovery</b><small><code>_mickey._tcp</code></small></div><div class="a">+</div>
       <div class="n g"><b>WebSocket, JSON text frames</b><small>Mac is the client, phone is the server</small></div><div class="a">or</div>
       <div class="n g"><b>USB</b><small><code>adb forward tcp:8765 tcp:8765</code></small></div>
     </div>
@@ -387,7 +387,7 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
 
     <h2>Discovery and Connection</h2>
     <ol>
-      <li>The phone app starts a foreground service. It starts a Ktor WebSocket server on <code>0.0.0.0:8765</code> and registers a Bonjour service named <code>Mickey-&lt;phone model&gt;</code> of type <code>_pixmickey._tcp</code>.</li>
+      <li>The phone app starts a foreground service. It starts a Ktor WebSocket server on <code>0.0.0.0:8765</code> and registers a Bonjour service named <code>Mickey-&lt;phone model&gt;</code> of type <code>_mickey._tcp</code>.</li>
       <li>On launch, the Mac app first tries USB (<code>ws://127.0.0.1:8765</code>) and in parallel browses for the Bonjour service.</li>
       <li>When it finds a phone and is not connected, it connects to it. A Mac that is already paired skips other phones.</li>
       <li>On connect, the two run the pairing handshake. Only then does the Mac send <code>target</code> and can it start dictation.</li>
@@ -500,12 +500,12 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
 └── docs/index.html           <span class="c"># This documentation</span></code></pre>
 
     <h2>Phone App</h2>
-<pre><code>android/app/src/main/java/com/pixmickey/phone/
+<pre><code>android/app/src/main/java/com/mickey/phone/
 ├── network/
 │   ├── NsdAdvertiser.kt          <span class="c"># Bonjour registration + local IP lookup</span>
-│   └── PixMickeyWebSocketServer.kt   <span class="c"># Ktor server, one active Mac</span>
+│   └── MickeyWebSocketServer.kt   <span class="c"># Ktor server, one active Mac</span>
 ├── protocol/ProtocolModels.kt    <span class="c"># Mac commands, phone messages, enums</span>
-├── service/PixMickeyService.kt   <span class="c"># Foreground service: the brain</span>
+├── service/MickeyService.kt   <span class="c"># Foreground service: the brain</span>
 ├── speech/
 │   ├── AudioTeeRecorder.kt       <span class="c"># 16 kHz mic capture</span>
 │   ├── VadChunker.kt             <span class="c"># Silero VAD + segment queue</span>
@@ -522,15 +522,15 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
 
     <h2>Mac App</h2>
 <pre><code>mac/
-├── Package.swift                 <span class="c"># Targets: PixMickeyCore, PixMickeyApp, tests</span>
+├── Package.swift                 <span class="c"># Targets: MickeyCore, MickeyApp, tests</span>
 ├── build_app.sh                  <span class="c"># Builds build/Mickey.app (icon, Info.plist)</span>
 ├── icon/AppIcon.icon             <span class="c"># Icon Composer source</span>
-├── Sources/PixMickeyCore/        <span class="c"># UI-free logic (testable)</span>
+├── Sources/MickeyCore/        <span class="c"># UI-free logic (testable)</span>
 │   ├── Protocol.swift            <span class="c"># Message types + JSON</span>
 │   ├── SessionTracker.swift      <span class="c"># Id + seq filtering → events</span>
 │   └── WebSocketClient.swift     <span class="c"># Client + Bonjour discovery</span>
-├── Sources/PixMickeyApp/         <span class="c"># The menu bar app</span>
-│   ├── PixMickeyApp.swift        <span class="c"># Entry, status item, menu</span>
+├── Sources/MickeyApp/         <span class="c"># The menu bar app</span>
+│   ├── MickeyApp.swift        <span class="c"># Entry, status item, menu</span>
 │   ├── AppController.swift       <span class="c"># Central state and flow</span>
 │   ├── HotkeyManager.swift       <span class="c"># Option+Space, Return</span>
 │   ├── FocusInspector.swift      <span class="c"># Accessibility: focused text box?</span>
@@ -539,7 +539,7 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
 │   ├── HudPanel.swift            <span class="c"># Floating transcript pill</span>
 │   ├── DebugWindow.swift         <span class="c"># Debug Inspector</span>
 │   └── Theme.swift               <span class="c"># Color tokens</span>
-└── Tests/PixMickeyCoreTests/ProtocolTests.swift</code></pre>
+└── Tests/MickeyCoreTests/ProtocolTests.swift</code></pre>
 
     <h2>Design Preview</h2>
 <pre><code>tools/ui-preview/
@@ -552,7 +552,7 @@ footer.foot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 1
     ├── MacMenuBarLab.tsx         <span class="c"># Earlier menu bar experiments</span>
     └── main.tsx                  <span class="c"># Mounts the app and the Scootch inspector</span></code></pre>
 
-    <div class="callout plain"><b>Naming</b><p>The product name is <strong>Mickey</strong>. Code, folders, the bundle id (<code>com.pixmickey.mac</code>), the Android package (<code>com.pixmickey.phone</code>) and the network service type (<code>_pixmickey._tcp</code>) still use the earlier name PixMickey. They were left alone on purpose because changing them would break pairing and reset permissions.</p></div>
+    <div class="callout plain"><b>Naming</b><p>The product name is <strong>Mickey</strong>. Code, folders, the bundle id (<code>com.mickey.mac</code>), the Android package (<code>com.mickey.phone</code>) and the network service type (<code>_mickey._tcp</code>) still use the earlier name Mickey. They were left alone on purpose because changing them would break pairing and reset permissions.</p></div>
   </div>
 </section>
 <section class="page" id="p-setup">
@@ -617,7 +617,7 @@ npm run dev</code></pre>
   <div class="dc">
     <h2>Ways to Connect</h2>
     <div class="cards">
-      <a class="card" href="#/pairing"><span class="tag">Default</span><h5>Wi-Fi (Bonjour)</h5><p>The phone advertises <code>_pixmickey._tcp</code>. The Mac finds it and connects to the first phone it sees.</p></a>
+      <a class="card" href="#/pairing"><span class="tag">Default</span><h5>Wi-Fi (Bonjour)</h5><p>The phone advertises <code>_mickey._tcp</code>. The Mac finds it and connects to the first phone it sees.</p></a>
       <a class="card" href="#/pairing"><span class="tag">Fallback</span><h5>USB</h5><p>Run <code>adb forward tcp:8765 tcp:8765</code>. The Mac connects to <code>127.0.0.1:8765</code>. The Mac tries this at launch.</p></a>
       <a class="card" href="#/pairing"><span class="tag">Manual</span><h5>IP address</h5><p>In the Debug Inspector, type the phone's IP (shown by the phone app) and click Connect IP.</p></a>
     </div>
@@ -742,7 +742,7 @@ npm run dev</code></pre>
       <li>If yes: label is <code>dictating in &lt;app&gt;...</code>. If not: <code>no textbox</code>.</li>
     </ol>
     <div class="callout plain"><b>Browsers and Electron</b><p>Chromium, Electron and WebKit apps only build their accessibility tree when asked. On first contact with an app, Mickey sets <code>AXManualAccessibility</code> and <code>AXEnhancedUserInterface</code> and retries up to 5 times, 0.2 s apart. If it still fails it asks again on the 2nd and 5th failure.</p></div>
-    <p>A one-line diagnostic is written to <code>/tmp/pixmickey-focus.log</code> whenever the result changes, e.g. <code>app=Dia appErr=-25211 … focused=false</code>.</p>
+    <p>A one-line diagnostic is written to <code>/tmp/mickey-focus.log</code> whenever the result changes, e.g. <code>app=Dia appErr=-25211 … focused=false</code>.</p>
 
     <h2>What You See</h2>
     <h3>On the phone</h3>
@@ -798,7 +798,7 @@ npm run dev</code></pre>
 
     <h2>How It Is Implemented</h2>
     <ul>
-      <li>The step numbers are stored on the phone in <code>SharedPreferences("pixmickey_prefs")</code> under <code>noise_step</code> and <code>pace_step</code>.</li>
+      <li>The step numbers are stored on the phone in <code>SharedPreferences("mickey_prefs")</code> under <code>noise_step</code> and <code>pace_step</code>.</li>
       <li><code>SpeechSettings</code> maps steps to the real numbers. When a dictation starts, the service builds a new <code>VadChunker</code> with <code>threshold</code> and <code>minSilence</code> from those values.</li>
       <li>Other voice detector settings stay fixed: minimum speech 0.1 s, maximum segment 6 s, window 512 samples (32 ms), 1 CPU thread.</li>
     </ul>
@@ -816,8 +816,8 @@ npm run dev</code></pre>
     <p>Mickey for Mac is a menu bar utility. It has no Dock icon and no main window (<code>LSUIElement</code> is set), only a status item. It is built with SwiftPM into two targets:</p>
     <div class="tbl"><table>
       <tr><th>Target</th><th>Contains</th><th>Why separate</th></tr>
-      <tr><td><code>PixMickeyCore</code></td><td>Protocol types, <code>SessionTracker</code>, <code>PixelWebSocketClient</code>, <code>BonjourDiscovery</code></td><td>No UI, no AppKit. Unit-testable and reusable.</td></tr>
-      <tr><td><code>PixMickeyApp</code></td><td>Menu bar, controller, hotkey, focus, typing, icon, HUD, debug window</td><td>Everything that touches macOS.</td></tr>
+      <tr><td><code>MickeyCore</code></td><td>Protocol types, <code>SessionTracker</code>, <code>PixelWebSocketClient</code>, <code>BonjourDiscovery</code></td><td>No UI, no AppKit. Unit-testable and reusable.</td></tr>
+      <tr><td><code>MickeyApp</code></td><td>Menu bar, controller, hotkey, focus, typing, icon, HUD, debug window</td><td>Everything that touches macOS.</td></tr>
     </table></div>
 
     <h2>The Menu</h2>
@@ -1041,7 +1041,7 @@ npm run dev</code></pre>
       <tr><td>Header</td><td>Connection status and the latest latency summary.</td></tr>
       <tr><td>Accessibility</td><td>Shows whether permission is granted, with a Grant button.</td></tr>
       <tr><td>Connection</td><td>A field for the phone's IP, <strong>Connect IP</strong>, <strong>USB (127.0.0.1)</strong>, and <strong>Disconnect</strong>.</td></tr>
-      <tr><td>Bonjour</td><td>Lists phones advertising <code>_pixmickey._tcp</code>. Click one to connect.</td></tr>
+      <tr><td>Bonjour</td><td>Lists phones advertising <code>_mickey._tcp</code>. Click one to connect.</td></tr>
       <tr><td>Controls</td><td>Mode picker, Trigger picker, "Nano Polish" toggle, <strong>Test Start</strong> and <strong>Test Stop</strong>.</td></tr>
       <tr><td>Protocol & Event Log</td><td>Every message in and out plus system events. Last 250 entries. Clear button.</td></tr>
     </table></div>
@@ -1068,14 +1068,14 @@ npm run dev</code></pre>
   <p class="pdesc">The foreground service that runs Mickey on the phone, its WebSocket server, Bonjour advertising and permissions.</p>
   <div class="dc">
     <h2>Why a Foreground Service</h2>
-    <p>Dictation must keep working when the screen is off or the app is in the background, and Android only lets an app use the microphone in the background if it runs a visible <strong>foreground service</strong> of type <code>microphone</code>. <code>PixMickeyService</code> does that. It shows a low-importance ongoing notification titled <strong>Mickey</strong> ("Waiting for Mac on :8765", "Connected to Mac", "Listening (hybrid)…") that opens the app when tapped.</p>
+    <p>Dictation must keep working when the screen is off or the app is in the background, and Android only lets an app use the microphone in the background if it runs a visible <strong>foreground service</strong> of type <code>microphone</code>. <code>MickeyService</code> does that. It shows a low-importance ongoing notification titled <strong>Mickey</strong> ("Waiting for Mac on :8765", "Connected to Mac", "Listening (hybrid)…") that opens the app when tapped.</p>
     <div class="tbl"><table>
       <tr><th>Intent action</th><th>Effect</th></tr>
       <tr><td><code>ACTION_START</code></td><td>Start the service, networking and model loading.</td></tr>
       <tr><td><code>ACTION_STOP</code></td><td>Stop the service.</td></tr>
       <tr><td><code>ACTION_TOGGLE_DICTATION</code></td><td>Start or stop a phone-initiated dictation (the microphone button).</td></tr>
     </table></div>
-    <p>The service returns <code>START_STICKY</code>, so Android restarts it if the system kills it. While dictating it holds a partial wake lock (<code>PixMickey:DictationLock</code>, 10-minute cap) and releases it when the session ends.</p>
+    <p>The service returns <code>START_STICKY</code>, so Android restarts it if the system kills it. While dictating it holds a partial wake lock (<code>Mickey:DictationLock</code>, 10-minute cap) and releases it when the session ends.</p>
 
     <h2>Permissions</h2>
     <div class="tbl"><table>
@@ -1097,7 +1097,7 @@ npm run dev</code></pre>
     </ul>
 
     <h2>Bonjour Advertising</h2>
-    <p><code>NsdAdvertiser</code> registers an <code>NsdServiceInfo</code> named <code>Mickey-&lt;Build.MODEL with spaces replaced by dashes&gt;</code>, type <code>_pixmickey._tcp.</code>, port 8765. The phone's IPv4 address is also looked up and used for the manual-connect fallback.</p>
+    <p><code>NsdAdvertiser</code> registers an <code>NsdServiceInfo</code> named <code>Mickey-&lt;Build.MODEL with spaces replaced by dashes&gt;</code>, type <code>_mickey._tcp.</code>, port 8765. The phone's IPv4 address is also looked up and used for the manual-connect fallback.</p>
 
     <h2>Commands From the Mac</h2>
     <div class="tbl"><table>
@@ -1280,13 +1280,13 @@ tokens.txt</code></pre>
     <p>The same maths as the Mac menu bar mark, drawn on a Compose <code>Canvas</code> each frame.</p>
 
     <h2>Typography and Colour</h2>
-    <p>Text is set in a bundled rounded sans (regular, medium, semibold). Colours come from <code>PixMickeyColors</code> in <code>Theme.kt</code>; see <a class="lnk" href="#/design-tokens">Colors, Type, Layout</a>.</p>
+    <p>Text is set in a bundled rounded sans (regular, medium, semibold). Colours come from <code>MickeyColors</code> in <code>Theme.kt</code>; see <a class="lnk" href="#/design-tokens">Colors, Type, Layout</a>.</p>
     <div class="callout warn"><b>Font licence</b><p>The three font files in <code>android/app/src/main/res/font/</code> are Apple's SF Pro Rounded. Apple's licence does not allow redistributing those fonts in a public repository. Before open-sourcing, replace them with an open rounded font (for example Nunito or Varela Round, both under the SIL Open Font License) and keep the same <code>FontFamily</code> wiring.</p></div>
 
     <h2>Code Map</h2>
     <div class="tbl"><table>
       <tr><th>File</th><th>Contains</th></tr>
-      <tr><td><code>MainActivity.kt</code></td><td>Activity, permission handling, model downloads, <code>PixMickeyScreen</code>, transcript, target label logic, <code>RecordToggleButton</code>, <code>PinPairingOverlay</code>, previews.</td></tr>
+      <tr><td><code>MainActivity.kt</code></td><td>Activity, permission handling, model downloads, <code>MickeyScreen</code>, transcript, target label logic, <code>RecordToggleButton</code>, <code>PinPairingOverlay</code>, previews.</td></tr>
       <tr><td><code>SettingsCard.kt</code></td><td><code>SettingsButton</code>, <code>SettingsCard</code>, <code>StepSlider</code>.</td></tr>
       <tr><td><code>LaunchIntro.kt</code></td><td>The startup animation.</td></tr>
       <tr><td><code>Theme.kt</code></td><td>Font family and the colour object.</td></tr>
@@ -1306,7 +1306,7 @@ tokens.txt</code></pre>
       <tr><td>Port</td><td><code>8765</code></td></tr>
       <tr><td>Roles</td><td>The <strong>phone is the server</strong>. The <strong>Mac is the client</strong>.</td></tr>
       <tr><td>Framing</td><td>Handshake: one JSON object per <strong>text</strong> frame. Afterwards: each JSON object encrypted and base64-encoded.</td></tr>
-      <tr><td>Wi-Fi discovery</td><td>Bonjour / mDNS service type <code>_pixmickey._tcp</code>, instance name <code>Mickey-&lt;model&gt;</code>.</td></tr>
+      <tr><td>Wi-Fi discovery</td><td>Bonjour / mDNS service type <code>_mickey._tcp</code>, instance name <code>Mickey-&lt;model&gt;</code>.</td></tr>
       <tr><td>USB</td><td><code>adb forward tcp:8765 tcp:8765</code>, then connect to <code>ws://127.0.0.1:8765</code>.</td></tr>
       <tr><td>Keep-alive</td><td>Server sends WebSocket pings every 15 s; timeout 30 s.</td></tr>
       <tr><td>Concurrency</td><td>One authenticated client at a time. An unauthenticated one never displaces it.</td></tr>
@@ -1469,7 +1469,7 @@ tokens.txt</code></pre>
     <p>The smallest phone-side app that works with the Mac app:</p>
     <ol>
       <li>Run a WebSocket server on TCP <code>8765</code>.</li>
-      <li>Advertise <code>_pixmickey._tcp</code> over Bonjour.</li>
+      <li>Advertise <code>_mickey._tcp</code> over Bonjour.</li>
       <li>Implement the handshake in <code>protocol/PROTOCOL.md</code> (see <code>PhoneHandshake.kt</code>). Every message below is encrypted.</li>
       <li>Once the Mac is authenticated, send <code>{"type":"status","state":"ready","mode":"hybrid"}</code>.</li>
       <li>On <code>start</code>: open the microphone, send <code>status: listening</code>, then send <code>replace_last</code> messages with text as you recognise it (increasing <code>seq</code>).</li>
@@ -1486,7 +1486,7 @@ tokens.txt</code></pre>
 params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
 
 <span class="k">let</span> listener = <span class="k">try</span> NWListener(using: params, on: 8765)
-listener.service = NWListener.Service(name: "Mickey-iPhone", type: "_pixmickey._tcp")
+listener.service = NWListener.Service(name: "Mickey-iPhone", type: "_mickey._tcp")
 listener.newConnectionHandler = { conn <span class="k">in</span>
     conn.start(queue: .main)
     send(conn, #"{"type":"status","state":"ready","mode":"hybrid"}"#)
@@ -1508,7 +1508,7 @@ listener.start(queue: .main)
 }</code></pre>
     <p>Things to plan for on iOS:</p>
     <ul>
-      <li><code>Info.plist</code> keys: <code>NSMicrophoneUsageDescription</code>, <code>NSLocalNetworkUsageDescription</code> and <code>NSBonjourServices</code> containing <code>_pixmickey._tcp</code>.</li>
+      <li><code>Info.plist</code> keys: <code>NSMicrophoneUsageDescription</code>, <code>NSLocalNetworkUsageDescription</code> and <code>NSBonjourServices</code> containing <code>_mickey._tcp</code>.</li>
       <li>Speech: either Apple's on-device <code>SFSpeechRecognizer</code>, or run the same sherpa-onnx models (it ships iOS builds) so results match Android.</li>
       <li>Audio capture: <code>AVAudioEngine</code>, resample to 16 kHz mono if you reuse the models.</li>
       <li>Backgrounding: iOS limits what an app can do when it leaves the foreground. Test whether the listener and audio session survive a locked screen before promising it.</li>
@@ -1614,7 +1614,7 @@ asyncio.run(main())</code></pre>
     </div>
 
     <h2>Phone Palette (dark)</h2>
-    <p>From <code>PixMickeyColors</code> in <code>Theme.kt</code>.</p>
+    <p>From <code>MickeyColors</code> in <code>Theme.kt</code>.</p>
     <div class="swatches">
       <div class="sw"><i style="background:#141414"></i><div><b>Canvas</b><code>#141414</code></div></div>
       <div class="sw"><i style="background:#222224"></i><div><b>Surface</b><code>#222224</code></div></div>
@@ -1768,7 +1768,7 @@ cp "$OUT/Assets.car" "$OUT/AppIcon.icns" "$APP/Contents/Resources/"</code></pre>
       <tr><td>Build Android debug APK</td><td><code>cd android &amp;&amp; JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew assembleDebug</code></td></tr>
       <tr><td>Install on phone</td><td><code>adb install -r android/app/build/outputs/apk/debug/app-debug.apk</code></td></tr>
       <tr><td>USB connection</td><td><code>adb forward tcp:8765 tcp:8765</code></td></tr>
-      <tr><td>Phone logs</td><td><code>adb logcat -s PixMickey</code></td></tr>
+      <tr><td>Phone logs</td><td><code>adb logcat -s Mickey</code></td></tr>
       <tr><td>Design preview</td><td><code>cd tools/ui-preview &amp;&amp; npm install &amp;&amp; npm run dev</code></td></tr>
       <tr><td>Design preview build</td><td><code>npm run build</code> (checks it compiles)</td></tr>
       <tr><td>Fake phone</td><td><code>python3 tools/mock_pixel.py</code></td></tr>
@@ -1778,15 +1778,15 @@ cp "$OUT/Assets.car" "$OUT/AppIcon.icns" "$APP/Contents/Resources/"</code></pre>
     <p><code>build_app.sh</code> does the following:</p>
     <ol>
       <li>Sets <code>DEVELOPER_DIR</code> to Xcode and a clang module cache.</li>
-      <li><code>swift build -c release --disable-sandbox --scratch-path /tmp/pixmickey-build</code>.</li>
-      <li>Creates <code>build/Mickey.app/Contents/{MacOS,Resources}</code> and copies the executable (still named <code>PixMickey</code>).</li>
+      <li><code>swift build -c release --disable-sandbox --scratch-path /tmp/mickey-build</code>.</li>
+      <li>Creates <code>build/Mickey.app/Contents/{MacOS,Resources}</code> and copies the executable (still named <code>Mickey</code>).</li>
       <li>Compiles the Icon Composer icon with <code>actool</code>.</li>
-      <li>Writes <code>Info.plist</code>: bundle id <code>com.pixmickey.mac</code>, name and display name <code>Mickey</code>, version 1.0, minimum macOS 14, <code>LSUIElement</code> true (menu bar only), a Local Network usage description, <code>NSBonjourServices</code> = <code>_pixmickey._tcp</code> and ATS allowing local networking.</li>
+      <li>Writes <code>Info.plist</code>: bundle id <code>com.mickey.mac</code>, name and display name <code>Mickey</code>, version 1.0, minimum macOS 14, <code>LSUIElement</code> true (menu bar only), a Local Network usage description, <code>NSBonjourServices</code> = <code>_mickey._tcp</code> and ATS allowing local networking.</li>
     </ol>
 
     <h2>Android Build Details</h2>
     <ul>
-      <li>Application id <code>com.pixmickey.phone</code>, versionCode 1, versionName 1.0.</li>
+      <li>Application id <code>com.mickey.phone</code>, versionCode 1, versionName 1.0.</li>
       <li>Requires JDK 21. The Kotlin and Java targets are 17.</li>
       <li>sherpa-onnx is a local AAR: <code>android/app/libs/sherpa-onnx-2.0.4.aar</code>.</li>
       <li>Release builds have minification off.</li>
@@ -1819,14 +1819,14 @@ cp "$OUT/Assets.car" "$OUT/AppIcon.icns" "$APP/Contents/Resources/"</code></pre>
       <tr><td>Connects, but the phone dot stays grey</td><td>Not paired yet.</td><td>Tap the dot and enter the PIN from the Mac menu.</td></tr>
       <tr><td>Wrong PIN every time</td><td>The code changes with each new connection.</td><td>Read the current "Pairing PIN" in the Mac menu.</td></tr>
       <tr><td>Connects and drops every few seconds</td><td>One app is older than the other.</td><td>Update both together.</td></tr>
-      <tr><td>Connection keeps flipping</td><td>Two Mac apps or an old build still running.</td><td>Quit every copy (<code>killall PixMickey</code> for the old build). The phone accepts only one Mac.</td></tr>
+      <tr><td>Connection keeps flipping</td><td>Two Mac apps or an old build still running.</td><td>Quit every copy (<code>killall Mickey</code> for the old build). The phone accepts only one Mac.</td></tr>
     </table></div>
 
     <h2>Typing</h2>
     <div class="tbl"><table>
       <tr><th>Symptom</th><th>Likely cause</th><th>Fix</th></tr>
       <tr><td>Hotkey does nothing</td><td>Accessibility permission missing.</td><td>The menu bar mark is amber. Grant it in System Settings → Privacy & Security → Accessibility. It is detected automatically.</td></tr>
-      <tr><td>Phone says "no textbox" in a browser or Electron app</td><td>That app has not built its accessibility tree yet.</td><td>Click into the field and wait a second. Mickey nudges the app on first contact. Check <code>/tmp/pixmickey-focus.log</code> for the error code. <code>-25211</code> (accessibility API disabled) usually means that app has not switched its accessibility tree on yet.</td></tr>
+      <tr><td>Phone says "no textbox" in a browser or Electron app</td><td>That app has not built its accessibility tree yet.</td><td>Click into the field and wait a second. Mickey nudges the app on first contact. Check <code>/tmp/mickey-focus.log</code> for the error code. <code>-25211</code> (accessibility API disabled) usually means that app has not switched its accessibility tree on yet.</td></tr>
       <tr><td>Text appears but in the wrong place</td><td>Focus changed during dictation.</td><td>Keep the caret in place until the loader finishes.</td></tr>
       <tr><td>Clipboard flickers or is lost</td><td>Paste restore is too quick for a slow app.</td><td>Increase <code>PasteManager.restoreDelayMs</code> (default 120 ms).</td></tr>
       <tr><td>Words are deleted that you typed</td><td>You edited the text while dictating.</td><td>Let each sentence finish before editing.</td></tr>
@@ -1862,8 +1862,8 @@ cp "$OUT/Assets.car" "$OUT/AppIcon.icns" "$APP/Contents/Resources/"</code></pre>
     </table></div>
 
     <h2>Collect Logs</h2>
-<pre><code>adb logcat -s PixMickey               <span class="c"># phone</span>
-cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</span>
+<pre><code>adb logcat -s Mickey               <span class="c"># phone</span>
+cat /tmp/mickey-focus.log           <span class="c"># Mac focus decisions</span>
 <span class="c"># Mac: menu bar → Open Debug Inspector… → Protocol &amp; Event Log</span></code></pre>
   </div>
 </section>
@@ -1892,7 +1892,7 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
     <p>A dependency-free WebSocket server that speaks the protocol and plays sample phrases (with raw and cleaned versions). Use it to develop the Mac app, or to test your own receiver, without a phone.</p>
 
     <h2>Unit Tests</h2>
-    <p>In <code>mac/Tests/PixMickeyCoreTests/ProtocolTests.swift</code>. Run with <code>cd mac &amp;&amp; swift test</code>.</p>
+    <p>In <code>mac/Tests/MickeyCoreTests/ProtocolTests.swift</code>. Run with <code>cd mac &amp;&amp; swift test</code>.</p>
     <ul>
       <li>Encoding of <code>start</code>, <code>stop</code> and <code>config</code>.</li>
       <li>Decoding of <code>partial</code>, <code>commit</code>, <code>status</code>, <code>remote_start</code> and <code>error</code>.</li>
@@ -1997,7 +1997,7 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
     <div class="tbl"><table>
       <tr><th>Idea</th><th>Where</th><th>Size</th></tr>
       <tr><td>Make the hotkey configurable</td><td><code>HotkeyManager.swift</code>, menu</td><td>Small</td></tr>
-      <tr><td>Show a mode picker in the Mac menu</td><td><code>PixMickeyApp.swift</code> (the handler already exists)</td><td>Small</td></tr>
+      <tr><td>Show a mode picker in the Mac menu</td><td><code>MickeyApp.swift</code> (the handler already exists)</td><td>Small</td></tr>
       <tr><td>Restyle the HUD with the Mickey palette</td><td><code>HudPanel.swift</code>, <code>Theme.swift</code></td><td>Small</td></tr>
       <tr><td>Long-press the status dot to open settings on the phone (it exists in the preview)</td><td><code>MainActivity.kt</code></td><td>Small</td></tr>
       <tr><td>Android unit tests for <code>MacCommand</code>, <code>PixelMessages</code>, <code>SpeechSettings</code></td><td><code>android/app/src/test</code></td><td>Small</td></tr>
@@ -2016,7 +2016,7 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
       <li><strong>Shape.</strong> 4 px or 8 px corners. No pill-shaped buttons. No focus outlines; use a fill change.</li>
       <li><strong>Motion.</strong> Design it in <code>MotionLab.tsx</code> first. Keep the blink hard.</li>
       <li><strong>Protocol.</strong> Only add new message types or optional fields. Never change the meaning of an existing field. Update the Message Reference in the same change.</li>
-      <li><strong>Mac.</strong> UI-free logic goes in <code>PixMickeyCore</code> with tests. AppKit and Accessibility code stays in <code>PixMickeyApp</code>.</li>
+      <li><strong>Mac.</strong> UI-free logic goes in <code>MickeyCore</code> with tests. AppKit and Accessibility code stays in <code>MickeyApp</code>.</li>
       <li><strong>Phone.</strong> The service owns state; the UI only reads <code>ServiceUiState</code>.</li>
       <li><strong>Commits.</strong> Small and focused, with a message that says why.</li>
     </ul>
@@ -2051,14 +2051,14 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
       <tr><td>Must</td><td>Replace the SF Pro Rounded fonts</td><td><code>android/app/src/main/res/font/*.otf</code> are Apple's fonts and cannot be redistributed in a public repository. Swap in an open rounded font (for example Nunito or Varela Round, SIL OFL) and keep the font family wiring in <code>Theme.kt</code>.</td></tr>
       <tr><td>Must</td><td>Check model and library licences</td><td>Parakeet TDT 0.6B v2, Silero VAD, sherpa-onnx and the Zipformer model each have their own terms. Confirm them, add a <code>NOTICE</code> or third-party list, and give the required attribution.</td></tr>
       <tr><td>Should</td><td>Git history</td><td>The fonts are already in the first commit. Publishing the current history would publish them. Start a fresh history or rewrite it before going public.</td></tr>
-      <tr><td>Should</td><td>Names and marks</td><td>Decide whether "Mickey" is safe to use as a public product name, and whether the repo and bundle ids should be renamed from PixMickey now (cheaper before people depend on them).</td></tr>
+      <tr><td>Should</td><td>Names and marks</td><td>Decide whether "Mickey" is safe to use as a public product name, and whether the repo and bundle ids should be renamed from Mickey now (cheaper before people depend on them).</td></tr>
     </table></div>
 
     <h2>Repository Hygiene</h2>
     <div class="tbl"><table>
       <tr><th>Item</th><th>Detail</th></tr>
       <tr><td>Large binary</td><td><code>android/app/libs/sherpa-onnx-2.0.4.aar</code> is about 58 MB. GitHub warns above 50 MB and blocks above 100 MB. Use Git LFS, or fetch it with a script and document where it comes from.</td></tr>
-      <tr><td>Personal path</td><td><code>mac/Sources/PixMickeyApp/Theme.swift</code> mentions a local portfolio path in a comment. Remove it.</td></tr>
+      <tr><td>Personal path</td><td><code>mac/Sources/MickeyApp/Theme.swift</code> mentions a local portfolio path in a comment. Remove it.</td></tr>
       <tr><td>Sensitive logs</td><td>The phone logs full JSON including transcripts to logcat. Decide whether to keep that in release builds.</td></tr>
       <tr><td>Ignored files</td><td><code>.gitignore</code> already covers build output, APKs, <code>node_modules</code> and <code>.notes/</code>. Check <code>git status</code> on a clean clone.</td></tr>
       <tr><td>README</td><td>Add one at the root: what it is, a GIF of a dictation, a 5-line quick start, and links into these docs.</td></tr>
@@ -2132,7 +2132,7 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
     <h2>Other Things to Know</h2>
     <ul>
       <li><strong>Clipboard.</strong> The Mac briefly replaces your clipboard to paste text, then restores it. A clipboard manager may see the dictated text.</li>
-      <li><strong>Logs.</strong> The phone writes messages (with text) to logcat, and keeps the last 120 lines in memory. The Mac keeps the last 250 events in memory and also writes <strong>dictated text</strong> to <code>/tmp/pixmickey-live.log</code>.</li>
+      <li><strong>Logs.</strong> The phone writes messages (with text) to logcat, and keeps the last 120 lines in memory. The Mac keeps the last 250 events in memory and also writes <strong>dictated text</strong> to <code>/tmp/mickey-live.log</code>.</li>
       <li><strong>Accessibility is powerful.</strong> Any app with this permission can read other apps' interface elements and observe key events. Mickey only acts on <kbd>⌥Space</kbd>, Return, and the focused element. The source is open so you can check.</li>
       <li><strong>Fallback engine.</strong> On a phone with no on-device recogniser, Android's built-in recogniser may use the network. Hybrid and Parakeet modes do not.</li>
     </ul>
@@ -2205,17 +2205,17 @@ cat /tmp/pixmickey-focus.log           <span class="c"># Mac focus decisions</sp
     <h2>Known Rough Edges</h2>
     <ul>
       <li>The phone's setup buttons (grant permission, download) use fully rounded shapes, unlike the 4 px / 8 px language elsewhere.</li>
-      <li>The Android notification channel is still named "PixMickey Dictation Service" in system settings.</li>
+      <li>The Android notification channel is still named "Mickey Dictation Service" in system settings.</li>
       <li><code>tools/mock_pixel.py</code> still speaks protocol v1.</li>
-      <li>Internal identifiers still say PixMickey (see <a class="lnk" href="#/project-structure">Project Structure</a>).</li>
+      <li>Internal identifiers still say Mickey (see <a class="lnk" href="#/project-structure">Project Structure</a>).</li>
       <li>The Mac HUD uses the old colour tokens.</li>
     </ul>
 
     <h2>Read These First</h2>
     <ol>
-      <li><code>mac/Sources/PixMickeyApp/AppController.swift</code>: the Mac's whole flow in one file.</li>
-      <li><code>mac/Sources/PixMickeyCore/SessionTracker.swift</code>: the rules for incoming messages.</li>
-      <li><code>android/.../service/PixMickeyService.kt</code>: the phone's flow, from command to text.</li>
+      <li><code>mac/Sources/MickeyApp/AppController.swift</code>: the Mac's whole flow in one file.</li>
+      <li><code>mac/Sources/MickeyCore/SessionTracker.swift</code>: the rules for incoming messages.</li>
+      <li><code>android/.../service/MickeyService.kt</code>: the phone's flow, from command to text.</li>
       <li><code>android/.../speech/VadChunker.kt</code> and <code>StreamingZipformerEngine.kt</code>: how speech becomes text.</li>
       <li><code>tools/ui-preview/src/MotionLab.tsx</code>: the motion reference.</li>
     </ol>

@@ -1,8 +1,8 @@
-# PixMickey WebSocket Protocol (v2)
+# Mickey WebSocket Protocol (v2)
 
 Transport: WebSocket over TCP port `8765`, one JSON object per text frame.
 Discovery:
-- Wi-Fi mDNS/Bonjour service type: `_pixmickey._tcp`
+- Wi-Fi mDNS/Bonjour service type: `_mickey._tcp`
 - USB fallback: `adb forward tcp:8765 tcp:8765` → `ws://127.0.0.1:8765`
 
 ## Pairing

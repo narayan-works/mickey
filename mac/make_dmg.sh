@@ -7,7 +7,7 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 WORK="$(mktemp -d)"
 APP_DIR="$WORK/Mickey.app" ./build_app.sh
 # Seal the whole bundle. Without this a downloaded copy is reported as "damaged".
-codesign --force --sign - --identifier com.pixmickey.mac "$WORK/Mickey.app"
+codesign --force --sign - --identifier com.mickey.mac "$WORK/Mickey.app"
 codesign --verify --strict "$WORK/Mickey.app"
 
 xcrun swift dmg/background.swift 1 "$WORK/bg.png"

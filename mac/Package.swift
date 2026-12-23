@@ -2,28 +2,28 @@
 import PackageDescription
 
 let package = Package(
-    name: "PixMickey",
+    name: "Mickey",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .library(name: "PixMickeyCore", targets: ["PixMickeyCore"]),
-        .executable(name: "PixMickey", targets: ["PixMickeyApp"])
+        .library(name: "MickeyCore", targets: ["MickeyCore"]),
+        .executable(name: "Mickey", targets: ["MickeyApp"])
     ],
     targets: [
         .target(
-            name: "PixMickeyCore",
-            path: "Sources/PixMickeyCore"
+            name: "MickeyCore",
+            path: "Sources/MickeyCore"
         ),
         .executableTarget(
-            name: "PixMickeyApp",
-            dependencies: ["PixMickeyCore"],
-            path: "Sources/PixMickeyApp"
+            name: "MickeyApp",
+            dependencies: ["MickeyCore"],
+            path: "Sources/MickeyApp"
         ),
         .testTarget(
-            name: "PixMickeyCoreTests",
-            dependencies: ["PixMickeyCore"],
-            path: "Tests/PixMickeyCoreTests"
+            name: "MickeyCoreTests",
+            dependencies: ["MickeyCore"],
+            path: "Tests/MickeyCoreTests"
         )
     ]
 )

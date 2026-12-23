@@ -13,11 +13,11 @@ val keystoreProps = Properties().apply {
 }
 
 android {
-    namespace = "com.pixmickey.phone"
+    namespace = "com.mickey.phone"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.pixmickey.phone"
+        applicationId = "com.mickey.phone"
         minSdk = 31
         targetSdk = 35
         versionCode = 1

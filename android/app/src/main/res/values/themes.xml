@@ -1,5 +1,5 @@
 <resources>
-    <style name="Theme.PixMickey" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Mickey" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#141414</item>
         <item name="android:statusBarColor">#141414</item>
         <item name="android:navigationBarColor">#141414</item>

@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-/tmp/clang-module-cache}"
-SCRATCH_PATH="${SCRATCH_PATH:-/tmp/pixmickey-build}"
+SCRATCH_PATH="${SCRATCH_PATH:-/tmp/mickey-build}"
 
 swift build -c release --disable-sandbox --scratch-path "$SCRATCH_PATH"
 
@@ -13,7 +13,7 @@ APP_DIR="${APP_DIR:-build/Mickey.app}"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
-cp "$SCRATCH_PATH/release/PixMickey" "$APP_DIR/Contents/MacOS/PixMickey"
+cp "$SCRATCH_PATH/release/Mickey" "$APP_DIR/Contents/MacOS/Mickey"
 
 # Icon Composer icon (macOS 26+ draws it full-size on its own plate; also emits a fallback .icns)
 ICON_OUT="$(mktemp -d)"
@@ -29,13 +29,13 @@ cat > "$APP_DIR/Contents/Info.plist" << 'EOF'
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleExecutable</key>
-    <string>PixMickey</string>
+    <string>Mickey</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIconName</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
-    <string>com.pixmickey.mac</string>
+    <string>com.mickey.mac</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -63,7 +63,7 @@ cat > "$APP_DIR/Contents/Info.plist" << 'EOF'
     </dict>
     <key>NSBonjourServices</key>
     <array>
-        <string>_pixmickey._tcp</string>
+        <string>_mickey._tcp</string>
     </array>
 </dict>
 </plist>

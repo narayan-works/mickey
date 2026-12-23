@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Zero-dependency mock Pixel WebSocket server for testing PixMickey Mac helper.
+"""Zero-dependency mock Pixel WebSocket server for testing Mickey Mac helper.
 
-Implements RFC 6455 text frames on port 8765 and simulates PixMickey protocol
+Implements RFC 6455 text frames on port 8765 and simulates Mickey protocol
 messages (`status`, streaming `partial`s, `commit`, and optional `error`).
 """
 
@@ -211,7 +211,7 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
 
 
 async def main():
-    parser = argparse.ArgumentParser(description="Mock Pixel WebSocket server for PixMickey")
+    parser = argparse.ArgumentParser(description="Mock Pixel WebSocket server for Mickey")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()

@@ -63,7 +63,7 @@ const ICON_STATES: StateSpec[] = [
 
 type LogoStyle = "pill" | "trail" | "both";
 
-/* PixMickey logo: three fading dots (word-recency trail) + green caret pill.
+/* Mickey logo: three fading dots (word-recency trail) + green caret pill.
    viewBox 40x20 — dots r4 at x=4,16,28; pill 4 wide at x=36. */
 function LogoIcon({
   styleKind,
